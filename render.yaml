@@ -1,0 +1,16 @@
+# Render Blueprint (선택): New > Blueprint 에서 이 저장소를 고르면 아래 설정이 자동 입력됩니다.
+services:
+  - type: web
+    name: route-safety-app
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: USE_MOCK
+        value: "false"
+      - key: OSRM_URL
+        value: https://router.project-osrm.org
+      - key: APP_USER_AGENT
+        value: route-safety-app/0.1 (contact: your-email@example.com)

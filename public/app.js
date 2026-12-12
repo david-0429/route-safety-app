@@ -145,3 +145,12 @@ $("searchSummary").onclick=()=>{const w=document.querySelector(".wrap");const ed
 
 for(const [id,target] of [["pickA","a"],["pickB","b"]])$(id).onclick=()=>{pick=target;document.querySelector(".wrap").classList.remove("editing");$("searchSummary").setAttribute("aria-expanded","false");say("지도에서 위치를 선택해 주세요.");requestAnimationFrame(()=>map.invalidateSize());};
 search();
+
+const accountDialog=$("accountDialog");
+const favoriteKey="saferoute-local-favorites-v1";
+function getFavorites(){try{const v=JSON.parse(localStorage.getItem(favoriteKey)||"[]");return Array.isArray(v)?v.filter(x=>typeof x==="string").slice(0,50):[];}catch{return [];}}
+function saveFavorites(v){try{localStorage.setItem(favoriteKey,JSON.stringify(v));return true;}catch{say("브라우저 저장소를 사용할 수 없어요.",true);return false;}}
+function renderFavorites(){const list=$("favoriteList");list.replaceChildren();const values=getFavorites();if(!values.length){list.textContent="저장된 장소가 없어요.";return;}for(const value of values){const row=document.createElement("div");row.className="favorite-row";const name=document.createElement("strong");name.textContent=value;row.append(name);for(const [label,target] of [["출발","a"],["도착","b"],["삭제",null]]){const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=()=>{if(target){$(target).value=value;accountDialog.close();document.querySelector(".wrap").classList.add("editing");$("searchSummary").setAttribute("aria-expanded","true");map.invalidateSize();}else if(saveFavorites(getFavorites().filter(x=>x!==value)))renderFavorites();};row.append(b);}list.append(row);}}
+function openFavorites(){renderFavorites();if(!accountDialog.open)accountDialog.showModal();}
+$("account").onclick=openFavorites;$("favOpen").onclick=openFavorites;$("accountClose").onclick=()=>accountDialog.close();
+for(const [id,target] of [["favA","a"],["favB","b"]])$(id).onclick=()=>{const value=$(target).value.trim();if(!value)return;const values=getFavorites();if(!values.includes(value)&&values.length>=50){say("즐겨찾기는 최대 50개까지 저장할 수 있어요.",true);return;}if(saveFavorites([...new Set([...values,value])]))openFavorites();};

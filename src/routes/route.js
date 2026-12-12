@@ -5,6 +5,7 @@ import { geocode as realGeocode } from '../services/nominatim.js';
 import { getRoutes as realRoutes } from '../services/osrm.js';
 import { mockGeocode, mockRoutes } from '../services/mock.js';
 
+import { assess, sampleHazards } from '../services/safety.js';
 const router = Router();
 const cache = new Map(); // key -> { expires, value }
 
@@ -50,14 +51,10 @@ router.get('/route', async (req, res, next) => {
       weather: 'not_mapped',
       ice: 'not_integrated'
     };
-    warnings.push('경로별 위험 정보가 아직 확보되지 않아 안전점수를 산정하지 않아요.');
-    const enrichedRoutes = routes.map(route => ({
-      ...route,
-      hazards: [],
-      safety: { score: null, level: 'unknown', coverage },
-      delayS: null,
-      adjustedDurationS: null
-    }));
+    const hazards = config.useMock ? sampleHazards(routes) : [];
+    if (config.useMock) warnings.push('가상 위험 정보 및 예시 점수입니다. 실제 운전에 사용하지 마세요.');
+    else warnings.push('경로별 위험 정보가 아직 확보되지 않아 안전점수를 산정하지 않아요.');
+    const enrichedRoutes = routes.map(route => assess(route,hazards,config.useMock?{traffic:'sample',weather:'sample',ice:'sample'}:coverage,{mock:config.useMock}));
     const result = { from: a, to: b, routes: enrichedRoutes, warnings, mock: config.useMock };
     if (cache.size >= 256) cache.delete(cache.keys().next().value);
     cache.set(key, { expires: Date.now() + config.routeCacheTtlMs, value: result });

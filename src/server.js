@@ -4,7 +4,31 @@ import { config } from './config.js';
 import routeRouter from './routes/route.js';
 import { HttpError } from './lib/errors.js';
 
+import { getWeatherByCctv } from './services/weather.js';
 const app = express();
+let diagnosticCache;
+let pending;
+async function diagnose() {
+  const key = process.env.ITS_API_KEY;
+  const its = async () => {
+    if (!key) return {status:'not_configured'};
+    try {
+      const url = new URL('/eventInfo', process.env.ITS_BASE_URL || 'https://openapi.its.go.kr:9443');
+      url.search = new URLSearchParams({apiKey:key,type:'all',eventType:'all',getType:'json',minX:'126.95',maxX:'127.20',minY:'37.20',maxY:'37.45'});
+      const r = await fetch(url,{signal:AbortSignal.timeout(15000),redirect:'error'});
+      const data = await r.json().catch(()=>null);
+      return {status:r.ok?'http_response':'http_error',httpStatus:r.status,json:!!data};
+    } catch { return {status:'unavailable'}; }
+  };
+  const [traffic,weather] = await Promise.all([its(),getWeatherByCctv('0500C00001')]);
+  return {traffic,weather:{status:weather.status,itemCount:weather.items.length},checkedAt:new Date().toISOString()};
+}
+app.get('/api/diagnostics', async (_req,res) => {
+  if (config.useMock) return res.json({mock:true,status:'disabled_in_mock'});
+  if (diagnosticCache && Date.now()-diagnosticCache.time<120000) return res.json(diagnosticCache.value);
+  if (!pending) pending=diagnose().then(value=>{diagnosticCache={time:Date.now(),value};return value;}).finally(()=>{pending=null;});
+  res.json(await pending);
+});
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, mock: config.useMock }));
 app.use('/api', routeRouter);

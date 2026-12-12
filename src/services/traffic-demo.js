@@ -13,7 +13,7 @@ export function simulateTraffic(route,index){
   duration+=base*factor;along+=len;
   const state=factor>=2?'heavy':factor>=1.3?'slow':'free';
   const last=segments.at(-1);
-  if(last?.state===state)last.path.push(path[i+1]);else segments.push({state,path:[path[i],path[i+1]]});
+  if(last?.state===state){last.path.push(path[i+1]);last.distanceM+=len;last.durationS+=base*factor;last.delayS+=base*(factor-1);}else segments.push({state,path:[path[i],path[i+1]],distanceM:len,durationS:base*factor,delayS:base*(factor-1)});
  });
- return {...route,trafficSegments:segments,trafficDurationS:Math.round(duration),trafficSource:'sample'};
+ return {...route,trafficSegments:segments.map(s=>({...s,speedKmh:s.durationS>0?s.distanceM/s.durationS*3.6:null})),trafficDurationS:Math.round(duration),trafficSource:'sample'};
 }

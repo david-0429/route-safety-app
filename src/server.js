@@ -5,6 +5,7 @@ import routeRouter from './routes/route.js';
 import { HttpError } from './lib/errors.js';
 
 import { getWeatherByCctv } from './services/weather.js';
+import { diagnoseGyeonggi } from './services/gyeonggi.js';
 const app = express();
 let diagnosticCache;
 let pending;
@@ -26,8 +27,8 @@ async function diagnose() {
       return {status:'unavailable',code,elapsedMs:Date.now()-start};
     }
   };
-  const [traffic,weather] = await Promise.all([its(),getWeatherByCctv('0500C00001')]);
-  return {traffic,weather:{status:weather.status,itemCount:weather.items.length},checkedAt:new Date().toISOString()};
+  const [traffic,weather,gyeonggi] = await Promise.all([its(),getWeatherByCctv('0500C00001'),diagnoseGyeonggi()]);
+  return {traffic,gyeonggi,weather:{status:weather.status,itemCount:weather.items.length},checkedAt:new Date().toISOString()};
 }
 app.get('/api/diagnostics', async (_req,res) => {
   if (config.useMock) return res.json({mock:true,status:'disabled_in_mock'});

@@ -6,6 +6,7 @@ import { getRoutes as realRoutes } from '../services/osrm.js';
 import { mockGeocode, mockRoutes } from '../services/mock.js';
 
 import { assess, sampleHazards } from '../services/safety.js';
+import {simulateTraffic} from '../services/traffic-demo.js';
 const router = Router();
 const cache = new Map(); // key -> { expires, value }
 
@@ -33,13 +34,15 @@ router.get('/route', async (req, res, next) => {
     const { from, to } = req.query;
     if (!from || !to) throw new HttpError(400, 'from, to 값을 모두 입력해 주세요');
 
-    const key = `${from}>${to}`;
+    const demo = config.useMock || req.query.demo === "1";
+    const key = JSON.stringify([from,to,demo]);
     const hit = cache.get(key);
     if (hit && hit.expires > Date.now()) return res.json(hit.value);
 
     const a = await geocode(String(from));
     const b = await geocode(String(to));
-    const routes = await getRoutes(a, b);
+    const candidates = await getRoutes(a, b);
+    const routes = demo ? candidates.map(simulateTraffic).sort((a,b)=>a.trafficDurationS-b.trafficDurationS) : candidates;
 
     const warnings = [];
     if (!inCoverage(a) || !inCoverage(b)) {
@@ -51,11 +54,11 @@ router.get('/route', async (req, res, next) => {
       weather: 'not_mapped',
       ice: 'not_integrated'
     };
-    const hazards = config.useMock ? sampleHazards(routes) : [];
-    if (config.useMock) warnings.push('가상 위험 정보 및 예시 점수입니다. 실제 운전에 사용하지 마세요.');
+    const hazards = demo ? sampleHazards(routes) : [];
+    if (demo) warnings.push('가상 교통 및 위험 정보입니다. 실제 운전에 사용하지 마세요.');
     else warnings.push('경로별 위험 정보가 아직 확보되지 않아 안전점수를 산정하지 않아요.');
-    const enrichedRoutes = routes.map(route => assess(route,hazards,config.useMock?{traffic:'sample',weather:'sample',ice:'sample'}:coverage,{mock:config.useMock}));
-    const result = { from: a, to: b, routes: enrichedRoutes, warnings, mock: config.useMock };
+    const enrichedRoutes = routes.map(route => assess(route,hazards,demo?{traffic:'sample',weather:'sample',ice:'sample'}:coverage,{mock:demo}));
+    const result = { from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, geometrySource: config.useMock ? "sample" : "osrm", trafficSource: demo ? "sample" : "unavailable" };
     if (cache.size >= 256) cache.delete(cache.keys().next().value);
     cache.set(key, { expires: Date.now() + config.routeCacheTtlMs, value: result });
     res.json(result);

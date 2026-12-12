@@ -1,0 +1,10 @@
+{
+  "name": "SafeRoute",
+  "short_name": "SafeRoute",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#176b87",
+  "lang": "ko"
+}

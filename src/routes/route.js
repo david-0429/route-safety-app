@@ -35,14 +35,15 @@ router.get('/route', async (req, res, next) => {
     if (!from || !to) throw new HttpError(400, 'from, to 값을 모두 입력해 주세요');
 
     const demo = config.useMock || req.query.demo === "1";
-    const key = JSON.stringify([from,to,demo]);
+    const scenario = ["normal","rush","clear"].includes(req.query.scenario)?req.query.scenario:"normal";
+    const key = JSON.stringify([from,to,demo,scenario]);
     const hit = cache.get(key);
     if (hit && hit.expires > Date.now()) return res.json(hit.value);
 
     const a = await geocode(String(from));
     const b = await geocode(String(to));
     const candidates = await getRoutes(a, b);
-    const routes = demo ? candidates.map(simulateTraffic).sort((a,b)=>a.trafficDurationS-b.trafficDurationS) : candidates;
+    const routes = demo ? candidates.map((r,i)=>simulateTraffic(r,i,scenario)).sort((a,b)=>a.trafficDurationS-b.trafficDurationS) : candidates;
 
     const warnings = [];
     if (!inCoverage(a) || !inCoverage(b)) {

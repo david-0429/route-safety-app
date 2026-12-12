@@ -9,7 +9,7 @@
 </head>
 <body>
 <div class="wrap">
-<header><h1><span>Safe</span>Route</h1><button id="mode" type="button" aria-pressed="true">데모 모드</button></header>
+<header><h1><span>Safe</span>Route</h1><div class="header-actions"><select id="scenario" aria-label="가상 교통 시나리오"><option value="normal">일반 교통</option><option value="rush">출퇴근 정체</option><option value="clear">원활</option></select><button id="mode" type="button" aria-pressed="true">데모 모드</button></div></header>
 <div class="bar">
 <div><label for="a">출발지</label><input id="a" value="수원역"></div>
 <button id="sw" aria-label="출발지와 목적지 바꾸기">⇄</button>
@@ -18,11 +18,11 @@
 </div>
 <div id="msg" role="status"></div>
 <div class="layout">
-<div id="map"></div>
+<div id="map"></div><div class="map-legend"><i></i><i></i><i></i><span>원활 · 서행 · 정체</span></div>
 <aside><button id="sheet" aria-expanded="true" aria-label="경로 상세 접기"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>
 <div class="eyebrow">ROUTE BRIEFING</div><h2>경로 비교</h2>
 <div id="routes">출발지와 목적지를 입력하고 검색해 주세요.</div>
-<div id="details"><section class="traffic"><h2>구간별 교통 상황</h2><div id="trafficSegments"></div></section><div class="soon"><strong>안전 브리핑</strong><div id="score" class="score">—</div><p id="scoreNote">위험 데이터가 충분하지 않아 안전 여부를 판단할 수 없어요.</p><div class="source"><span>교통 돌발정보</span><span id="trafficState">미확인</span></div><div class="source"><span>도로날씨</span><span id="weatherState">경로 매칭 대기</span></div><div class="source"><span>결빙 취약구간</span><span id="iceState">미연동</span></div></div>
+<div id="details"><section class="traffic"><h2>구간별 교통 상황</h2><div id="trafficSegments"></div></section><div class="soon"><strong>안전 브리핑</strong><div id="score" class="score">—</div><p id="scoreNote">위험 데이터가 충분하지 않아 안전 여부를 판단할 수 없어요.</p><details class="coverage"><summary>데이터 수신 상태</summary><div class="source"><span>교통 돌발정보</span><span id="trafficState">미확인</span></div><div class="source"><span>도로날씨</span><span id="weatherState">경로 매칭 대기</span></div><div class="source"><span>결빙 취약구간</span><span id="iceState">미연동</span></div></details></div>
 <h2 style="margin-top:20px">경로 위 위험 정보</h2><div id="filters" class="filters" aria-label="위험 정보 필터"></div><div id="events" aria-live="polite">경로를 검색해 주세요.</div></div></aside>
 </div>
 </div>

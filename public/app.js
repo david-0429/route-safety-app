@@ -53,7 +53,7 @@ function draw(fit=true) {
   order.forEach(function (i) {
     var on = i === sel;
     var line = L.polyline(data.routes[i].path.map(function (p) { return [p[1], p[0]]; }), {
-      color: on ? "#2465d7" : "#8a97a6", weight: on ? 7 : 6, opacity: on ? 0.95 : 0.8, dashArray: null
+      color: on ? "#2879ef" : "#8a97a6", weight: on ? 7 : 6, opacity: on ? 0.95 : 0.8, dashArray: null
     }).addTo(layer);
     line.on("click", function () { stopDrive(); sel = i; draw(); renderList(); });
   });
@@ -70,7 +70,7 @@ function draw(fit=true) {
    var marker=L.marker([h.y,h.x],{icon:L.divIcon({className:'hazard-pin',html:'<span style="background:'+color+'">'+glyph(h.kind)+'</span>',iconSize:[36,42],iconAnchor:[18,40],popupAnchor:[0,-36]}),title:h.title,alt:h.title}).bindPopup(node).addTo(layer);
    markers.set(h.id,marker);
   });
-  if(fit)map.fitBounds(L.latLngBounds(pts), { padding: [30, 30] });
+  if(fit){const mobile=matchMedia("(max-width:760px)").matches;const top=mobile?document.querySelector(".sidebar .bar").getBoundingClientRect().height+80:30;const bottom=mobile?Math.min($("routeSheet").getBoundingClientRect().height,innerHeight*.45)+30:30;map.fitBounds(L.latLngBounds(pts),{paddingTopLeft:[30,top],paddingBottomRight:[30,bottom]});}
 }
 
 function renderTraffic(){
@@ -128,7 +128,7 @@ async function search(record=false) {
     var j = await res.json();
     if (!res.ok) throw new Error(j.error || "오류가 발생했어요");
     if (!Array.isArray(j.routes) || !j.routes.length) throw new Error("검색된 경로가 없어요.");
-    if(record===true)rememberRecent(a,b); placePanel.hidden=true;  data = j; $("summaryText").textContent=j.from.name+" → "+j.to.name; $("searchSummary").hidden=false; document.querySelector(".wrap").classList.add("searched"); document.querySelector(".wrap").classList.remove("editing"); $("searchSummary").setAttribute("aria-expanded","false"); $("details").hidden=false; requestAnimationFrame(()=>{map.invalidateSize();if(data)draw();}); sel = 0; active=new Set(Object.keys(kinds)); draw(); renderList();
+    if(record===true)rememberRecent(a,b); placePanel.hidden=true; setSheet(false); data = j; $("summaryText").textContent=j.from.name+" → "+j.to.name; $("searchSummary").hidden=false; document.querySelector(".wrap").classList.add("searched"); document.querySelector(".wrap").classList.remove("editing"); $("searchSummary").setAttribute("aria-expanded","false"); $("details").hidden=false; requestAnimationFrame(()=>{map.invalidateSize();if(data)draw();}); sel = 0; active=new Set(Object.keys(kinds)); draw(); renderList();
     var notes = (j.warnings || []).slice();
     if (j.mock) notes.unshift("데모 모드 · 실제 운전 판단 금지");
     say(notes.join(" ") || j.from.name + " → " + j.to.name);
@@ -168,7 +168,7 @@ function drawPlaceHistory(){const panel=$("placeHistory");panel.replaceChildren(
 for(const target of ["a","b"]){const el=$(target);const expand=()=>{placeTarget=target;placePanel.hidden=false;drawPlaceHistory();requestAnimationFrame(()=>map.invalidateSize());};el.addEventListener("focus",expand);el.addEventListener("click",expand);el.addEventListener("keydown",e=>{if(e.key==="Escape"){closePlace();el.blur();}if(e.key==="Enter"&&!e.isComposing){e.preventDefault();closePlace();el.blur();if($("a").value.trim()&&$("b").value.trim())search(true);else $(target==="a"?"b":"a").focus();}});}
 document.addEventListener("pointerdown",e=>{if(!e.target.closest(".bar"))closePlace();});
 
-function desktopLayout(){placePanel.hidden=true;requestAnimationFrame(()=>map.invalidateSize());}desktop.addEventListener("change",desktopLayout);desktopLayout();$("resetRoute").onclick=()=>{if($("go").disabled)return;stopDrive();data=null;layer.clearLayers();$("a").value="";$("b").value="";$("details").hidden=true;$("routes").textContent="출발지와 목적지를 입력하고 검색해 주세요.";document.querySelector(".wrap").classList.remove("searched","editing");$("searchSummary").hidden=true;say("");$("a").focus();};
+function desktopLayout(){placePanel.hidden=true;requestAnimationFrame(()=>map.invalidateSize());}desktop.addEventListener("change",desktopLayout);desktopLayout();$("resetRoute").onclick=()=>{if($("go").disabled)return;stopDrive();setSheet(false);data=null;layer.clearLayers();$("a").value="";$("b").value="";$("details").hidden=true;$("routes").textContent="출발지와 목적지를 입력하고 검색해 주세요.";document.querySelector(".wrap").classList.remove("searched","editing");$("searchSummary").hidden=true;say("");$("a").focus();};
 
 $("mode").textContent="실제 모드";$("mode").setAttribute("aria-pressed","false");
 const statusButton=$("sourceStatus");statusButton.onclick=async()=>{const d=$("sourceDialog"),body=$("sourceBody");body.textContent="데이터 연결 확인 중…";if(!d.open)d.showModal();statusButton.disabled=true;try{const res=await fetch("/api/diagnostics");if(!res.ok)throw Error();const s=await res.json();body.replaceChildren();const labels={ok:"응답 확인",no_data:"데이터 없음",auth_error:"인증 오류",unavailable:"연결 실패",not_configured:"설정 필요",http_response:"HTTP 응답 확인",http_error:"HTTP 오류",rate_limited:"요청 제한"};for(const [key,name] of [["traffic","국가교통정보센터"],["gyeonggi","경기도 교통정보"],["weather","기상청 도로날씨"]])body.append(detailRow(name,labels[s[key]?.status]||"미확인"));body.append(detailRow("결빙 취약구간","미연동"),detailRow("실시간 경로 탐색","미연동"));const p=document.createElement("p");p.textContent="API 응답 확인은 경로별 위험 정보 확보를 의미하지 않습니다.";body.append(p);if(s.checkedAt)body.append(detailRow("확인 시각",new Date(s.checkedAt).toLocaleString("ko-KR")));}catch{body.textContent="연결 상태를 확인하지 못했어요.";}finally{statusButton.disabled=false;}};$("sourceClose").onclick=()=>$("sourceDialog").close();
@@ -177,3 +177,7 @@ let watch=null,positionMarker=null,alerted=new Set(),generation=0;
 function stopDrive(){generation++;if(watch!==null)navigator.geolocation.clearWatch(watch);watch=null;if(positionMarker){positionMarker.remove();positionMarker=null;}$("drive").textContent="위치 추적 시작";$("driveState").textContent="";alerted.clear();if(window.speechSynthesis)window.speechSynthesis.cancel();}
 $("drive").onclick=async()=>{if(watch!==null){stopDrive();return;}if(!data||data.mock||!navigator.geolocation)return;const g=++generation;try{const {proximity}=await import("/drive-core.js");if(g!==generation||!data||data.mock)return;const route=data.routes[sel];$("drive").textContent="위치 추적 종료";watch=navigator.geolocation.watchPosition(p=>{if(g!==generation)return;const point=[p.coords.longitude,p.coords.latitude];if(!positionMarker)positionMarker=L.circleMarker([point[1],point[0]],{radius:8,color:"white",weight:3,fillColor:"#1677ff",fillOpacity:1}).addTo(map);else positionMarker.setLatLng([point[1],point[0]]);const result=proximity(point,route.path,route.hazards||[],p.coords.accuracy);$("driveState").textContent=result.status==="uncertain"?"GPS 정확도 부족":result.status==="off_route"?"경로 이탈 가능성 · 정차 후 다시 검색":"남은 경로 약 "+(result.remainingM/1000).toFixed(1)+" km · 위험 정보 미수신 가능";for(const h of result.ahead){if(h.mock||alerted.has(h.id))continue;alerted.add(h.id);$("driveState").textContent="전방 약 "+Math.round(h.remainingM)+"m · "+h.title;if($("voice").checked&&window.speechSynthesis){const u=new SpeechSynthesisUtterance("전방 위험 정보가 있습니다. 안전에 유의하세요.");u.lang="ko-KR";window.speechSynthesis.speak(u);}break;}},()=>{stopDrive();$("driveState").textContent="위치 권한 또는 GPS를 확인해 주세요.";},{enableHighAccuracy:true,maximumAge:5000,timeout:15000});}catch{stopDrive();$("driveState").textContent="위치 추적을 시작하지 못했어요.";}};
 window.addEventListener("pagehide",stopDrive);document.addEventListener("visibilitychange",()=>{if(document.hidden)stopDrive();});
+
+function setSheet(expanded){$("routeSheet").classList.toggle("expanded",expanded);$("sheetToggle").setAttribute("aria-expanded",String(expanded));$("sheetToggle").setAttribute("aria-label",expanded?"경로 정보 접기":"경로 정보 펼치기");if(!expanded)$("routeSheet").scrollTop=0;}
+$("sheetToggle").onclick=()=>setSheet(!$("routeSheet").classList.contains("expanded"));
+let sheetStart=null;$("sheetToggle").addEventListener("pointerdown",e=>{sheetStart=e.clientY;$("sheetToggle").setPointerCapture(e.pointerId);});$("sheetToggle").addEventListener("pointerup",e=>{if(sheetStart!==null&&Math.abs(e.clientY-sheetStart)>25){setSheet(e.clientY<sheetStart);e.preventDefault();}sheetStart=null;});

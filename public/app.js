@@ -55,7 +55,7 @@ function draw(fit=true) {
     var line = L.polyline(data.routes[i].path.map(function (p) { return [p[1], p[0]]; }), {
       color: on ? "#2465d7" : "#8a97a6", weight: on ? 7 : 6, opacity: on ? 0.95 : 0.8, dashArray: null
     }).addTo(layer);
-    line.on("click", function () { sel = i; draw(); renderList(); });
+    line.on("click", function () { stopDrive(); sel = i; draw(); renderList(); });
   });
   (data.routes[sel].trafficSegments||[]).forEach(seg=>L.polyline(seg.path.map(p=>[p[1],p[0]]),{color:({free:"#16a34a",slow:"#eab308",heavy:"#dc2626"})[seg.state]||"#64748b",weight:6,interactive:false}).addTo(layer));
   [[data.from, "A"], [data.to, "B"]].forEach(function (e) {
@@ -90,6 +90,7 @@ function renderTraffic(){
  const note=document.createElement('small');note.textContent='가상 속도 및 정체 정보';box.append(note);
 }
 function renderList() {
+ $("drive").disabled=!!data.mock;
   var box = $("routes"); box.textContent = "";
   var base = data.routes[0];
   var coverage = data.routes[sel].safety?.coverage || {};
@@ -111,12 +112,13 @@ function renderList() {
     s.textContent = (r.distanceM / 1000).toFixed(1) + " km · " + diff + (data.mock?" · 가상 교통 반영":" · 정체 미반영");
     b.appendChild(t); b.appendChild(s);
     if(data.mock){const tags=document.createElement("div");tags.className="route-tags";const labels=[];if(i===data.recommendations?.fastestIndex)labels.push("최단 시간 후보");if(i===data.recommendations?.lowerRiskIndex)labels.push("낮은 위험 후보");if(Number.isFinite(r.safety?.score))labels.push("예시 "+r.safety.score+"점");labels.forEach(v=>{const tag=document.createElement("span");tag.textContent=v;tags.append(tag);});b.append(tags);}
-    b.onclick = function () { sel = i; draw(); renderList(); };
+    b.onclick = function () { stopDrive(); sel = i; draw(); renderList(); };
     box.appendChild(b);
   });
 }
 
 async function search(record=false) {
+  stopDrive();
   if ($("go").disabled) return;
   var a = $("a").value.trim(), b = $("b").value.trim();
   if (!a || !b) { say("출발지와 목적지를 모두 입력해 주세요.", true); return; }
@@ -133,7 +135,7 @@ async function search(record=false) {
   } catch (e) { say(e.message, true); }
   $("go").disabled = false;
 }
-$("mode").onclick=()=>{if($("go").disabled)return;demo=!demo;$("mode").textContent=demo?"데모 모드":"실제 모드";$("mode").setAttribute("aria-pressed",String(demo));layer.clearLayers();data=null;$("routes").textContent="경로를 다시 검색하는 중이에요.";$("events").textContent="";$("trafficSegments").textContent="";$("filters").replaceChildren();$("score").textContent="—";$("scoreNote").textContent="데이터 확인 중";if($("a").value.trim()&&$("b").value.trim())search();};
+$("mode").onclick=()=>{if($("go").disabled)return;stopDrive();demo=!demo;$("mode").textContent=demo?"데모 모드":"실제 모드";$("mode").setAttribute("aria-pressed",String(demo));layer.clearLayers();data=null;$("routes").textContent="경로를 다시 검색하는 중이에요.";$("events").textContent="";$("trafficSegments").textContent="";$("filters").replaceChildren();$("score").textContent="—";$("scoreNote").textContent="데이터 확인 중";if($("a").value.trim()&&$("b").value.trim())search();};
 $("go").onclick = ()=>search(true);
 $("sw").onclick = function () { if($("go").disabled)return; var t = $("a").value; $("a").value = $("b").value; $("b").value = t; if(data)search(true); };
 
@@ -166,7 +168,12 @@ function drawPlaceHistory(){const panel=$("placeHistory");panel.replaceChildren(
 for(const target of ["a","b"]){const el=$(target);const expand=()=>{placeTarget=target;placePanel.hidden=false;drawPlaceHistory();requestAnimationFrame(()=>map.invalidateSize());};el.addEventListener("focus",expand);el.addEventListener("click",expand);el.addEventListener("keydown",e=>{if(e.key==="Escape"){closePlace();el.blur();}if(e.key==="Enter"&&!e.isComposing){e.preventDefault();closePlace();el.blur();if($("a").value.trim()&&$("b").value.trim())search(true);else $(target==="a"?"b":"a").focus();}});}
 document.addEventListener("pointerdown",e=>{if(!e.target.closest(".bar"))closePlace();});
 
-function desktopLayout(){placePanel.hidden=true;requestAnimationFrame(()=>map.invalidateSize());}desktop.addEventListener("change",desktopLayout);desktopLayout();$("resetRoute").onclick=()=>{if($("go").disabled)return;data=null;layer.clearLayers();$("a").value="";$("b").value="";$("details").hidden=true;$("routes").textContent="출발지와 목적지를 입력하고 검색해 주세요.";document.querySelector(".wrap").classList.remove("searched","editing");$("searchSummary").hidden=true;say("");$("a").focus();};
+function desktopLayout(){placePanel.hidden=true;requestAnimationFrame(()=>map.invalidateSize());}desktop.addEventListener("change",desktopLayout);desktopLayout();$("resetRoute").onclick=()=>{if($("go").disabled)return;stopDrive();data=null;layer.clearLayers();$("a").value="";$("b").value="";$("details").hidden=true;$("routes").textContent="출발지와 목적지를 입력하고 검색해 주세요.";document.querySelector(".wrap").classList.remove("searched","editing");$("searchSummary").hidden=true;say("");$("a").focus();};
 
 $("mode").textContent="실제 모드";$("mode").setAttribute("aria-pressed","false");
 const statusButton=$("sourceStatus");statusButton.onclick=async()=>{const d=$("sourceDialog"),body=$("sourceBody");body.textContent="데이터 연결 확인 중…";if(!d.open)d.showModal();statusButton.disabled=true;try{const res=await fetch("/api/diagnostics");if(!res.ok)throw Error();const s=await res.json();body.replaceChildren();const labels={ok:"응답 확인",no_data:"데이터 없음",auth_error:"인증 오류",unavailable:"연결 실패",not_configured:"설정 필요",http_response:"HTTP 응답 확인",http_error:"HTTP 오류",rate_limited:"요청 제한"};for(const [key,name] of [["traffic","국가교통정보센터"],["gyeonggi","경기도 교통정보"],["weather","기상청 도로날씨"]])body.append(detailRow(name,labels[s[key]?.status]||"미확인"));body.append(detailRow("결빙 취약구간","미연동"),detailRow("실시간 경로 탐색","미연동"));const p=document.createElement("p");p.textContent="API 응답 확인은 경로별 위험 정보 확보를 의미하지 않습니다.";body.append(p);if(s.checkedAt)body.append(detailRow("확인 시각",new Date(s.checkedAt).toLocaleString("ko-KR")));}catch{body.textContent="연결 상태를 확인하지 못했어요.";}finally{statusButton.disabled=false;}};$("sourceClose").onclick=()=>$("sourceDialog").close();
+
+let watch=null,positionMarker=null,alerted=new Set(),generation=0;
+function stopDrive(){generation++;if(watch!==null)navigator.geolocation.clearWatch(watch);watch=null;if(positionMarker){positionMarker.remove();positionMarker=null;}$("drive").textContent="위치 추적 시작";$("driveState").textContent="";alerted.clear();if(window.speechSynthesis)window.speechSynthesis.cancel();}
+$("drive").onclick=async()=>{if(watch!==null){stopDrive();return;}if(!data||data.mock||!navigator.geolocation)return;const g=++generation;try{const {proximity}=await import("/drive-core.js");if(g!==generation||!data||data.mock)return;const route=data.routes[sel];$("drive").textContent="위치 추적 종료";watch=navigator.geolocation.watchPosition(p=>{if(g!==generation)return;const point=[p.coords.longitude,p.coords.latitude];if(!positionMarker)positionMarker=L.circleMarker([point[1],point[0]],{radius:8,color:"white",weight:3,fillColor:"#1677ff",fillOpacity:1}).addTo(map);else positionMarker.setLatLng([point[1],point[0]]);const result=proximity(point,route.path,route.hazards||[],p.coords.accuracy);$("driveState").textContent=result.status==="uncertain"?"GPS 정확도 부족":result.status==="off_route"?"경로 이탈 가능성 · 정차 후 다시 검색":"남은 경로 약 "+(result.remainingM/1000).toFixed(1)+" km · 위험 정보 미수신 가능";for(const h of result.ahead){if(h.mock||alerted.has(h.id))continue;alerted.add(h.id);$("driveState").textContent="전방 약 "+Math.round(h.remainingM)+"m · "+h.title;if($("voice").checked&&window.speechSynthesis){const u=new SpeechSynthesisUtterance("전방 위험 정보가 있습니다. 안전에 유의하세요.");u.lang="ko-KR";window.speechSynthesis.speak(u);}break;}},()=>{stopDrive();$("driveState").textContent="위치 권한 또는 GPS를 확인해 주세요.";},{enableHighAccuracy:true,maximumAge:5000,timeout:15000});}catch{stopDrive();$("driveState").textContent="위치 추적을 시작하지 못했어요.";}};
+window.addEventListener("pagehide",stopDrive);document.addEventListener("visibilitychange",()=>{if(document.hidden)stopDrive();});

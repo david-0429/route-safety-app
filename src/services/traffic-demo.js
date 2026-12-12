@@ -1,10 +1,10 @@
 import {distanceM} from '../lib/geo.js';
-export function simulateTraffic(route,index){
+export function simulateTraffic(route,index,scenario="normal"){
  const path=route.path;
  const lengths=path.slice(1).map((p,i)=>distanceM(path[i],p));
  const total=lengths.reduce((a,b)=>a+b,0);
  if(!total)return {...route,trafficSegments:[],trafficDurationS:route.durationS,trafficSource:'sample'};
- const factors=index===0?[1,2.8,1.7,1]:[1,1.15,1.35,1];
+ const factors=scenario==="clear"?[1,1,1,1]:scenario==="rush"?(index===0?[1.3,4,2.5,1.5]:[1.2,1.6,2,1.2]):index===0?[1,2.8,1.7,1]:[1,1.15,1.35,1];
  let along=0, duration=0;
  const segments=[];
  lengths.forEach((len,i)=>{

@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 *{box-sizing:border-box} :root{--ink:#172d40;--blue:#2465d7;--muted:#627386;--line:#dce4ec} body{margin:0;font:14px/1.55 system-ui,"Malgun Gothic",sans-serif;color:var(--ink);background:#f5f7fa} .wrap{display:grid;grid-template-columns:390px minmax(0,1fr);grid-template-rows:auto auto auto 1fr;min-height:100dvh} header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;background:white;border-bottom:1px solid var(--line);padding:14px 24px} h1{margin:0;font-size:23px;letter-spacing:-1px} h1 span{color:var(--blue)} header small{color:var(--muted)} .bar{grid-column:1;display:grid;grid-template-columns:1fr 42px;gap:10px;padding:20px;background:white} .bar div{grid-column:1} #sw{grid-column:2;grid-row:1/3;align-self:center} .go{grid-column:1/-1} label{display:block;font-size:12px;font-weight:650;color:var(--muted);margin-bottom:5px} input,button{font:inherit;border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:white;color:var(--ink)} input{width:100%} button{cursor:pointer} button:disabled{opacity:.6;cursor:wait} button:focus-visible,input:focus-visible{outline:3px solid #91b7ff;outline-offset:2px} .go{background:var(--blue);color:white;font-weight:700;border:0} #msg{grid-column:1;padding:0 20px 12px;background:white;color:var(--muted);font-size:12px;overflow-wrap:anywhere} #msg.err{color:#b42318} .layout{display:contents} #map{grid-column:2;grid-row:2/5;min-height:calc(100dvh - 64px);z-index:0} aside{grid-column:1;background:white;padding:18px 20px;border-top:1px solid var(--line)} aside h2{font-size:17px;margin:0 0 12px} .rt{display:block;width:100%;text-align:left;margin-bottom:10px;padding:14px;border:1px solid var(--line)} .rt.on{border:2px solid var(--blue);background:#eff5ff} .rt b{font-size:25px;letter-spacing:-1px} .rt small{display:block;color:var(--muted)} .soon{margin-top:20px;padding:14px;background:#f5f7fa;border-radius:12px;color:var(--muted);font-size:13px} .soon strong{display:block;color:var(--ink);font-size:14px;margin-bottom:8px} .source{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line)} .source span:last-child{text-align:right} .eyebrow{font-size:11px;color:var(--muted);letter-spacing:1px;font-weight:700} @media(max-width:760px){.wrap{display:flex;flex-direction:column} header{padding:12px 16px} header small{font-size:11px} .bar{padding:14px 16px} #msg{padding:0 16px 10px} .layout{display:flex;flex-direction:column} #map{height:45dvh;min-height:280px} aside{border-radius:20px 20px 0 0;position:relative;margin-top:-12px;z-index:1;padding:20px 16px}}
-</style>
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.filters button{padding:5px 9px;font-size:12px}.filters button[aria-pressed=true]{background:#eff5ff;border-color:#2465d7}.event{display:block;width:100%;text-align:left;margin:8px 0;border-left:4px solid var(--event)}.event small{display:block;color:#627386}.score{font-size:26px;font-weight:750}.demo{color:#9a3412;font-weight:700}</style>
 </head>
 <body>
 <div class="wrap">
@@ -24,8 +24,8 @@
 <aside>
 <div class="eyebrow">ROUTE BRIEFING</div><h2>경로 비교</h2>
 <div id="routes">출발지와 목적지를 입력하고 검색해 주세요.</div>
-<div class="soon"><strong>안전 브리핑 · 산정 보류</strong><p>위험 데이터가 충분하지 않아 안전 여부를 판단할 수 없어요.</p><div class="source"><span>교통 돌발정보</span><span id="trafficState">미확인</span></div><div class="source"><span>도로날씨</span><span id="weatherState">경로 매칭 대기</span></div><div class="source"><span>결빙 취약구간</span><span id="iceState">미연동</span></div></div>
-</aside>
+<div class="soon"><strong>안전 브리핑</strong><div id="score" class="score">—</div><p id="scoreNote">위험 데이터가 충분하지 않아 안전 여부를 판단할 수 없어요.</p><div class="source"><span>교통 돌발정보</span><span id="trafficState">미확인</span></div><div class="source"><span>도로날씨</span><span id="weatherState">경로 매칭 대기</span></div><div class="source"><span>결빙 취약구간</span><span id="iceState">미연동</span></div></div>
+<h2 style="margin-top:20px">경로 위 위험 정보</h2><div id="filters" class="filters" aria-label="위험 정보 필터"></div><div id="events" aria-live="polite">경로를 검색해 주세요.</div></aside>
 </div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -41,8 +41,26 @@ var layer = L.layerGroup().addTo(map), data = null, sel = 0;
 function say(t, err) { $("msg").textContent = t; $("msg").className = err ? "err" : ""; }
 function fmtTime(s) { var m = Math.round(s / 60); return m >= 60 ? Math.floor(m / 60) + "시간 " + (m % 60) + "분" : m + "분"; }
 
-function draw() {
-  layer.clearLayers();
+var kinds={accident:['사고','#dc4949'],work:['공사','#b45309'],ice:['결빙','#0786b5'],weather:['날씨','#7c3aed'],cctv:['CCTV','#475569'],other:['기타','#64748b']};
+var active='all', markers=new Map();
+function visibleHazards(){return (data.routes[sel].hazards||[]).filter(h=>active==='all'||h.kind===active);}
+function renderEvents(){
+ var filters=$('filters');filters.replaceChildren();
+ Object.entries({all:['전체'],...kinds}).forEach(([key,v])=>{
+  var b=document.createElement('button');b.type='button';b.textContent=v[0];b.setAttribute('aria-pressed',String(active===key));
+  b.onclick=()=>{active=key;draw(false);renderEvents();};filters.append(b);
+ });
+ var box=$('events');box.replaceChildren();
+ var hazards=visibleHazards();
+ if(!hazards.length){box.textContent=data.mock?'해당 유형의 가상 정보가 없어요.':'표시할 위험 정보가 없어요. 데이터 미수신은 안전을 의미하지 않아요.';return;}
+ hazards.forEach(h=>{
+  var b=document.createElement('button');b.className='event';b.style.setProperty('--event',(kinds[h.kind]||kinds.other)[1]);
+  b.textContent=h.title;var small=document.createElement('small');small.textContent='출발 후 '+h.km.toFixed(1)+' km · '+h.detail;b.append(small);
+  b.onclick=()=>{map.setView([h.y,h.x],Math.max(map.getZoom(),14));markers.get(h.id)?.openPopup();};box.append(b);
+ });
+}
+function draw(fit=true) {
+  layer.clearLayers(); markers.clear();
   var order = data.routes.map(function (_, i) { return i; }).filter(function (i) { return i !== sel; }).concat(sel);
   order.forEach(function (i) {
     var on = i === sel;
@@ -57,7 +75,13 @@ function draw() {
       .bindTooltip(Object.assign(document.createElement("span"), {textContent:e[0].name})).addTo(layer);
   });
   var pts = data.routes[sel].path.map(function (p) { return [p[1], p[0]]; });
-  map.fitBounds(L.latLngBounds(pts), { padding: [30, 30] });
+  visibleHazards().forEach(h=>{
+   var color=(kinds[h.kind]||kinds.other)[1];
+   var node=document.createElement('div');node.textContent=h.title+' · '+h.detail;
+   var marker=L.circleMarker([h.y,h.x],{radius:8,color:'#fff',weight:2,fillColor:color,fillOpacity:1}).bindPopup(node).addTo(layer);
+   markers.set(h.id,marker);
+  });
+  if(fit)map.fitBounds(L.latLngBounds(pts), { padding: [30, 30] });
 }
 
 function renderList() {
@@ -67,6 +91,12 @@ function renderList() {
   $("trafficState").textContent = coverage.traffic === "not_verified" ? "수신 미확인" : "경로 데이터 미확인";
   $("weatherState").textContent = "경로 매칭 대기";
   $("iceState").textContent = "미연동";
+  if(data.mock){["trafficState","weatherState","iceState"].forEach(id=>$(id).textContent="가상 데이터");}
+  var score=data.routes[sel].safety?.score;
+  $("score").textContent=Number.isFinite(score)?score+" / 100":"—";
+  $("scoreNote").textContent=data.mock?"가상 데이터 기반 예시 점수 · 실제 운전 판단 금지":"위험 데이터가 충분하지 않아 안전 여부를 판단할 수 없어요.";
+  $("scoreNote").className=data.mock?"demo":"";
+  renderEvents();
   data.routes.forEach(function (r, i) {
     var b = document.createElement("button");
     b.className = "rt" + (i === sel ? " on" : ""); b.type = "button"; b.setAttribute("aria-pressed", String(i === sel));
@@ -90,7 +120,7 @@ async function search() {
     var j = await res.json();
     if (!res.ok) throw new Error(j.error || "오류가 발생했어요");
     if (!Array.isArray(j.routes) || !j.routes.length) throw new Error("검색된 경로가 없어요.");
-    data = j; sel = 0; draw(); renderList();
+    data = j; sel = 0; active="all"; draw(); renderList();
     var notes = (j.warnings || []).slice();
     if (j.mock) notes.unshift("샘플 모드: 실제 도로가 아닌 가상의 경로예요.");
     say(notes.join(" ") || j.from.name + " → " + j.to.name);

@@ -122,7 +122,7 @@ async function search() {
   if (!a || !b) { say("출발지와 목적지를 모두 입력해 주세요.", true); return; }
   $("go").disabled = true; say("경로를 찾는 중이에요…");
   try {
-    var res = await fetch("/api/route?from=" + encodeURIComponent(a) + "&to=" + encodeURIComponent(b)+"&demo="+(demo?"1":"0"));
+    var res = await fetch("/api/route?from=" + encodeURIComponent(a) + "&to=" + encodeURIComponent(b)+"&demo="+(demo?"1":"0")+"&scenario="+encodeURIComponent($("scenario").value));
     var j = await res.json();
     if (!res.ok) throw new Error(j.error || "오류가 발생했어요");
     if (!Array.isArray(j.routes) || !j.routes.length) throw new Error("검색된 경로가 없어요.");
@@ -133,7 +133,7 @@ async function search() {
   } catch (e) { say(e.message, true); }
   $("go").disabled = false;
 }
-$("mode").onclick=()=>{if($("go").disabled)return;demo=!demo;$("mode").textContent=demo?"데모 모드":"실제 모드";$("mode").setAttribute("aria-pressed",String(demo));layer.clearLayers();data=null;$("routes").textContent="경로를 다시 검색하는 중이에요.";$("events").textContent="";$("trafficSegments").textContent="";$("filters").replaceChildren();$("score").textContent="—";$("scoreNote").textContent="데이터 확인 중";search();};
+$("mode").onclick=()=>{if($("go").disabled)return;demo=!demo;$("scenario").disabled=!demo;$("mode").textContent=demo?"데모 모드":"실제 모드";$("mode").setAttribute("aria-pressed",String(demo));layer.clearLayers();data=null;$("routes").textContent="경로를 다시 검색하는 중이에요.";$("events").textContent="";$("trafficSegments").textContent="";$("filters").replaceChildren();$("score").textContent="—";$("scoreNote").textContent="데이터 확인 중";search();};
 const sheet=$("sheet"),panel=document.querySelector("aside");let snap=1,startY=null,dragged=false;
 function setSnap(n){snap=Math.max(0,Math.min(2,n));panel.dataset.snap=String(snap);panel.classList.remove('collapsed');sheet.setAttribute('aria-expanded',String(snap!==0));sheet.setAttribute('aria-label','경로 패널 높이 변경');}
 setSnap(1);
@@ -142,6 +142,7 @@ sheet.addEventListener('pointerup',e=>{if(startY===null)return;const dy=e.client
 sheet.addEventListener('pointercancel',()=>{startY=null;dragged=false;});
 sheet.onclick=()=>{if(dragged){dragged=false;return;}setSnap((snap+1)%3);};
 sheet.addEventListener('keydown',e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();setSnap(snap+(e.key==='ArrowUp'?1:-1));}});
+$("scenario").onchange=search;
 $("go").onclick = search;
 $("sw").onclick = function () { var t = $("a").value; $("a").value = $("b").value; $("b").value = t; search(); };
 [$("a"), $("b")].forEach(function (el) { el.addEventListener("keydown", function (e) { if (e.key === "Enter") search(); }); });

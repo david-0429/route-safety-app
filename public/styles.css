@@ -19,4 +19,3 @@ dialog{border:0;border-radius:20px;padding:24px;width:min(480px,calc(100% - 32px
 
 #kakaoLogin{display:flex;align-items:center;justify-content:center;gap:10px;background:#fee500;color:#191919;border:0;border-radius:12px;padding:14px;font-weight:600;width:100%}#kakaoLogin:disabled{opacity:.65}#account.signed-in{background:#e5f4ed;color:#176b57}
 
-.auth-divider{display:flex;align-items:center;gap:12px;color:#68747c;font-size:12px;margin:8px 0}.auth-divider:before,.auth-divider:after{content:"";height:1px;background:#e5e9eb;flex:1}#emailLogin{display:grid;gap:8px}#emailLogin input{width:100%;box-sizing:border-box;border:1px solid #dce2e5;border-radius:12px;padding:12px}#emailSubmit{background:white;color:#176b87;border:1px solid #dce2e5;border-radius:12px;padding:12px;font-weight:600}#emailSubmit:disabled{opacity:.6}

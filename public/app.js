@@ -1,5 +1,5 @@
 var $ = function (id) { return document.getElementById(id); };
-var map = L.map("map").setView([37.4, 127.1], 10);
+var map = L.map("map",{zoomControl:false}).setView([37.4, 127.1], 10);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 19,
   attribution: "© OpenStreetMap contributors | 경로: OSRM"
@@ -126,7 +126,7 @@ async function search() {
     var j = await res.json();
     if (!res.ok) throw new Error(j.error || "오류가 발생했어요");
     if (!Array.isArray(j.routes) || !j.routes.length) throw new Error("검색된 경로가 없어요.");
-    data = j; $("summaryText").textContent=j.from.name+" → "+j.to.name; $("searchSummary").hidden=false; document.querySelector(".wrap").classList.add("searched"); document.querySelector(".wrap").classList.remove("editing"); $("searchSummary").setAttribute("aria-expanded","false"); $("details").hidden=true; $("detailToggle").setAttribute("aria-expanded","false"); $("detailToggle").textContent="상세 브리핑 보기 ⌄"; requestAnimationFrame(()=>{map.invalidateSize();if(data)draw();}); sel = 0; active=new Set(Object.keys(kinds)); draw(); renderList();
+    data = j; $("summaryText").textContent=j.from.name+" → "+j.to.name; $("searchSummary").hidden=false; document.querySelector(".wrap").classList.add("searched"); document.querySelector(".wrap").classList.remove("editing"); $("searchSummary").setAttribute("aria-expanded","false"); $("details").hidden=false; requestAnimationFrame(()=>{map.invalidateSize();if(data)draw();}); sel = 0; active=new Set(Object.keys(kinds)); draw(); renderList();
     var notes = (j.warnings || []).slice();
     if (j.mock) notes.unshift("데모 모드 · 실제 운전 판단 금지");
     say(notes.join(" ") || j.from.name + " → " + j.to.name);
@@ -134,23 +134,14 @@ async function search() {
   $("go").disabled = false;
 }
 $("mode").onclick=()=>{if($("go").disabled)return;demo=!demo;$("mode").textContent=demo?"데모 모드":"실제 모드";$("mode").setAttribute("aria-pressed",String(demo));layer.clearLayers();data=null;$("routes").textContent="경로를 다시 검색하는 중이에요.";$("events").textContent="";$("trafficSegments").textContent="";$("filters").replaceChildren();$("score").textContent="—";$("scoreNote").textContent="데이터 확인 중";search();};
-const sheet=$("sheet"),panel=document.querySelector("aside");let snap=1,startY=null,dragged=false;
-function setSnap(n){snap=Math.max(0,Math.min(2,n));panel.dataset.snap=String(snap);panel.classList.remove('collapsed');sheet.setAttribute('aria-expanded',String(snap!==0));sheet.setAttribute('aria-label','경로 패널 높이 변경');}
-setSnap(1);
-sheet.addEventListener('pointerdown',e=>{startY=e.clientY;dragged=false;sheet.setPointerCapture(e.pointerId);});
-sheet.addEventListener('pointerup',e=>{if(startY===null)return;const dy=e.clientY-startY;startY=null;if(Math.abs(dy)>25){dragged=true;setSnap(snap+(dy<0?1:-1));}});
-sheet.addEventListener('pointercancel',()=>{startY=null;dragged=false;});
-sheet.onclick=()=>{if(dragged){dragged=false;return;}setSnap((snap+1)%3);};
-sheet.addEventListener('keydown',e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();setSnap(snap+(e.key==='ArrowUp'?1:-1));}});
-
 $("go").onclick = search;
 $("sw").onclick = function () { var t = $("a").value; $("a").value = $("b").value; $("b").value = t; search(); };
 [$("a"), $("b")].forEach(function (el) { el.addEventListener("keydown", function (e) { if (e.key === "Enter") search(); }); });
-const controls=L.control({position:'topright'});
+const controls=L.control({position:'bottomright'});
 let pick=null;
-controls.onAdd=()=>{const el=L.DomUtil.create('div','leaflet-bar');L.DomEvent.disableClickPropagation(el);const add=(label,symbol,fn)=>{const b=document.createElement('button');b.type='button';b.title=label;b.setAttribute('aria-label',label);b.textContent=symbol;b.style.cssText='display:block;width:38px;height:38px;padding:0;border-radius:0';b.onclick=fn;el.append(b);};add('현재 위치를 출발지로 설정','⌖',()=>{if(!navigator.geolocation){say('위치 기능을 사용할 수 없어요.',true);return;}navigator.geolocation.getCurrentPosition(p=>{if($('go').disabled)return;$('a').value=p.coords.longitude.toFixed(6)+','+p.coords.latitude.toFixed(6);search();},()=>say('위치 권한 또는 위치 정보를 확인해 주세요.',true),{timeout:10000,maximumAge:30000});});add('전체 경로 보기','⛶',()=>{if(data){draw();}});return el;};controls.addTo(map);
+controls.onAdd=()=>{const el=L.DomUtil.create('div','map-fabs');L.DomEvent.disableClickPropagation(el);const add=(label,symbol,fn)=>{const b=document.createElement('button');b.type='button';b.title=label;b.setAttribute('aria-label',label);b.innerHTML='<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+symbol+'</svg>';b.onclick=fn;el.append(b);};add('현재 위치를 출발지로 설정','<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>',()=>{if(!navigator.geolocation){say('위치 기능을 사용할 수 없어요.',true);return;}navigator.geolocation.getCurrentPosition(p=>{if($('go').disabled)return;$('a').value=p.coords.longitude.toFixed(6)+','+p.coords.latitude.toFixed(6);search();},()=>say('위치 권한 또는 위치 정보를 확인해 주세요.',true),{timeout:10000,maximumAge:30000});});add('전체 경로 보기','<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>',()=>{if(data){draw();}});return el;};controls.addTo(map);
 map.on('click',e=>{if(!pick||$('go').disabled)return;$(pick).value=e.latlng.lng.toFixed(6)+','+e.latlng.lat.toFixed(6);pick=null;search();});
 $("searchSummary").onclick=()=>{const w=document.querySelector(".wrap");const editing=w.classList.toggle("editing");$("searchSummary").setAttribute("aria-expanded",String(editing));requestAnimationFrame(()=>map.invalidateSize());};
-$("detailToggle").onclick=()=>{const d=$("details");d.hidden=!d.hidden;$("detailToggle").setAttribute("aria-expanded",String(!d.hidden));$("detailToggle").textContent=d.hidden?"상세 브리핑 보기 ⌄":"상세 브리핑 접기 ⌃";requestAnimationFrame(()=>map.invalidateSize());};
+
 for(const [id,target] of [["pickA","a"],["pickB","b"]])$(id).onclick=()=>{pick=target;document.querySelector(".wrap").classList.remove("editing");$("searchSummary").setAttribute("aria-expanded","false");say("지도에서 위치를 선택해 주세요.");requestAnimationFrame(()=>map.invalidateSize());};
 search();

@@ -34,12 +34,12 @@ var active=new Set(Object.keys(kinds)), markers=new Map(), demo=false;
 function visibleHazards(){return (data.routes[sel].hazards||[]).filter(h=>active.has(kinds[h.kind]?h.kind:'other'));}
 function renderEvents(){
  var filters=$('filters');filters.replaceChildren();
- Object.entries({all:['전체'],...kinds}).forEach(([key,v])=>{
+ Object.entries({all:['전체'],...Object.fromEntries(Object.entries(kinds).filter(([k])=>k!=="cctv"))}).forEach(([key,v])=>{
   var b=document.createElement('button');b.type='button';b.innerHTML=glyph(key);b.title=v[0];b.setAttribute("aria-label",v[0]);b.style.color=key==="all"?"#2465d7":v[1];b.setAttribute('aria-pressed',String(key==='all'?active.size===Object.keys(kinds).length:active.has(key)));
   b.onclick=()=>{if(key==='all'){active=new Set(active.size===Object.keys(kinds).length?[]:Object.keys(kinds));}else if(active.has(key))active.delete(key);else active.add(key);draw(false);renderEvents();};filters.append(b);
  });
  var box=$('events');box.replaceChildren();
- var hazards=visibleHazards();
+ var hazards=visibleHazards().filter(h=>h.kind!=="cctv");
  if(!hazards.length){box.textContent=data.mock?'해당 유형의 가상 정보가 없어요.':'표시할 위험 정보가 없어요. 데이터 미수신은 안전을 의미하지 않아요.';return;}
  hazards.forEach(h=>{
   var b=document.createElement('button');b.className='event';b.style.setProperty('--event',(kinds[h.kind]||kinds.other)[1]);
@@ -102,7 +102,7 @@ function renderList() {
   $("score").textContent=Number.isFinite(score)?score+" / 100":"—";
   $("scoreNote").textContent=data.mock?"가상 데이터 기반 예시 점수 · 실제 운전 판단 금지":"위험 데이터가 충분하지 않아 안전 여부를 판단할 수 없어요.";
   $("scoreNote").className=data.mock?"demo":"";
-  renderEvents(); renderTraffic();
+  renderEvents(); renderTraffic(); renderCategories();
   data.routes.forEach(function (r, i) {
     var b = document.createElement("button");
     b.className = "rt" + (i === sel ? " on" : ""); b.type = "button"; b.setAttribute("aria-pressed", String(i === sel));
@@ -135,7 +135,7 @@ async function search(record=false) {
   } catch (e) { say(e.message, true); }
   $("go").disabled = false;
 }
-$("mode").onclick=()=>{if($("go").disabled)return;resetDriveAlerts();demo=!demo;$("mode").textContent=demo?"데모 모드":"실제 모드";$("mode").setAttribute("aria-pressed",String(demo));layer.clearLayers();data=null;$("routes").textContent="경로를 다시 검색하는 중이에요.";$("events").textContent="";$("trafficSegments").textContent="";$("filters").replaceChildren();$("score").textContent="—";$("scoreNote").textContent="데이터 확인 중";if($("a").value.trim()&&$("b").value.trim())search();};
+$("mode").onclick=()=>{if($("go").disabled)return;resetDriveAlerts();demo=!demo;$("mode").textContent=demo?"데모 모드":"실제 모드";$("mode").setAttribute("aria-pressed",String(demo));layer.clearLayers();data=null;renderCategories();$("routes").textContent="경로를 다시 검색하는 중이에요.";$("events").textContent="";$("trafficSegments").textContent="";$("filters").replaceChildren();$("score").textContent="—";$("scoreNote").textContent="데이터 확인 중";if($("a").value.trim()&&$("b").value.trim())search();};
 $("go").onclick = ()=>search(true);
 $("sw").onclick = function () { if($("go").disabled)return; var t = $("a").value; $("a").value = $("b").value; $("b").value = t; if(data)search(true); };
 
@@ -180,7 +180,12 @@ function stopDrive(){generation++;if(watch!==null)navigator.geolocation.clearWat
 async function startDrive(){if(watch!==null||document.hidden||permissionDenied||!navigator.geolocation)return;const g=++generation;try{const {proximity}=await import("/drive-core.js");if(g!==generation||document.hidden)return;watch=navigator.geolocation.watchPosition(p=>{if(g!==generation)return;const point=[p.coords.longitude,p.coords.latitude];if(!positionMarker)positionMarker=L.circleMarker([point[1],point[0]],{radius:8,color:"white",weight:3,fillColor:"#1677ff",fillOpacity:1,interactive:false}).addTo(map);else positionMarker.setLatLng([point[1],point[0]]);if(!data||data.mock)return;const route=data.routes[sel];const result=proximity(point,route.path,route.hazards||[],p.coords.accuracy);for(const h of result.ahead){if(h.mock||alerted.has(h.id))continue;alerted.add(h.id);/* Audio remains opt-in; no unsolicited speech. */}},e=>{if(e.code===1){permissionDenied=true;stopDrive();}},{enableHighAccuracy:true,maximumAge:5000,timeout:15000});}catch{}}
 window.addEventListener("pagehide",stopDrive);window.addEventListener("pageshow",startDrive);document.addEventListener("visibilitychange",()=>{if(document.hidden)stopDrive();else startDrive();});startDrive();
 const sheet=$("routeSheet"),handle=$("sheetToggle");let drag=null,suppressClick=false;
-function sheetLimits(){const vh=window.visualViewport?.height||innerHeight;return [Math.min(vh*.42,Math.max(155,$("routes").offsetHeight+65)),Math.max(155,vh*.78)];}
+function sheetLimits(){const vh=window.visualViewport?.height||innerHeight;return [Math.min(vh*.48,Math.max(155,$("routes").offsetHeight+65)),Math.max(155,vh*.65)];}
 function setSheet(expanded){sheet.classList.toggle("expanded",expanded);sheet.style.removeProperty("--drag-height");handle.setAttribute("aria-expanded",String(expanded));handle.setAttribute("aria-label",expanded?"경로 정보 접기":"경로 정보 펼치기");if(!expanded)sheet.scrollTop=0;}
 handle.onclick=()=>{if(suppressClick){suppressClick=false;return;}setSheet(!sheet.classList.contains("expanded"));};
 for(const target of [handle,$("sheetHeading")]){target.addEventListener("pointerdown",e=>{if(desktop.matches||e.button!==0)return;drag={id:e.pointerId,y:e.clientY,height:sheet.getBoundingClientRect().height,expanded:sheet.classList.contains("expanded")};target.setPointerCapture(e.pointerId);sheet.classList.add("dragging");});target.addEventListener("pointermove",e=>{if(!drag||drag.id!==e.pointerId)return;const [lo,hi]=sheetLimits();const height=Math.max(lo,Math.min(hi,drag.height+drag.y-e.clientY));sheet.style.setProperty("--drag-height",height+"px");});const finish=e=>{if(!drag||drag.id!==e.pointerId)return;const delta=drag.y-e.clientY;const expanded=e.type==="pointercancel"?drag.expanded:Math.abs(delta)>24?delta>0:drag.expanded;drag=null;sheet.classList.remove("dragging");if(Math.abs(delta)>8){suppressClick=true;setTimeout(()=>suppressClick=false,350);}setSheet(expanded);};target.addEventListener("pointerup",finish);target.addEventListener("pointercancel",finish);}
+
+let category="map";const categoryNames={traffic:"구간별 교통 상황",safety:"안전 브리핑",risk:"경로 위 위험 정보",cctv:"CCTV"};
+function showCategory(key){category=key;$("categoryPage").hidden=key==="map";document.querySelectorAll("#bottomNav button").forEach(b=>b.setAttribute("aria-current",b.dataset.category===key?"page":"false"));$("categoryTitle").textContent=categoryNames[key]||"";renderCategories();if(key==="map")requestAnimationFrame(()=>map.invalidateSize());else $("categoryPage").scrollTop=0;}
+function renderCategories(){const route=data?.routes?.[sel];$("categoryEmpty").hidden=!!route;$("categoryContext").textContent=route?data.from.name+" → "+data.to.name+(data.mock?" · 데모":""):"";for(const k of Object.keys(categoryNames))$("category"+k[0].toUpperCase()+k.slice(1)).hidden=!route||category!==k;const q=$("quickSummary");q.replaceChildren();const c=$("categoryCctv");c.replaceChildren();if(!route)return;const hazards=route.hazards||[],cams=hazards.filter(h=>h.kind==="cctv"),risk=hazards.filter(h=>h.kind!=="cctv"),segments=route.trafficSegments||[],score=route.safety?.score;const values=[["traffic","교통 상황",segments.length?(data.mock?"가상 교통정보":"구간 정보 수신"):"미수신"],["safety","안전 브리핑",Number.isFinite(score)&&data.mock?"예시 "+score+"점":"산정 보류"],["risk","위험 정보",risk.length?risk.length+"건"+(data.mock?" (예시)":""):"확인된 정보 없음"],["cctv","CCTV",cams.length?cams.length+"개"+(data.mock?" (예시)":""):"미연동"]];for(const [key,label,value] of values){const b=document.createElement("button");b.type="button";const a=document.createElement("span"),v=document.createElement("strong");a.textContent=label;v.textContent=value;b.append(a,v);b.onclick=()=>showCategory(key);q.append(b);}const p=document.createElement("p");p.textContent=cams.length?"경로 주변 CCTV 목록 · 영상 연결 상태는 상세 화면에서 확인하세요.":"CCTV 데이터 미수신 · 실제 영상 연동 대기";c.append(p);for(const h of cams){const b=document.createElement("button");b.className="event";b.innerHTML=glyph("cctv");const t=document.createElement("span");t.textContent=h.title+" · "+(Number.isFinite(h.km)?h.km.toFixed(1)+" km":"거리 미확인");b.append(t);b.onclick=()=>openHazard(h);c.append(b);}}
+document.querySelectorAll("#bottomNav button").forEach(b=>b.onclick=()=>showCategory(b.dataset.category));$("categoryBack").onclick=()=>showCategory("map");showCategory("map");

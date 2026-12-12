@@ -44,7 +44,22 @@ router.get('/route', async (req, res, next) => {
     if (!inCoverage(a) || !inCoverage(b)) {
       warnings.push(`출발지 또는 목적지가 ${config.coverage.name} 밖이에요. 도로 정보가 제공되지 않을 수 있어요.`);
     }
-    const result = { from: a, to: b, routes, warnings, mock: config.useMock };
+    // Provider connectivity is not equivalent to route-level coverage.
+    const coverage = {
+      traffic: 'not_verified',
+      weather: 'not_mapped',
+      ice: 'not_integrated'
+    };
+    warnings.push('경로별 위험 정보가 아직 확보되지 않아 안전점수를 산정하지 않아요.');
+    const enrichedRoutes = routes.map(route => ({
+      ...route,
+      hazards: [],
+      safety: { score: null, level: 'unknown', coverage },
+      delayS: null,
+      adjustedDurationS: null
+    }));
+    const result = { from: a, to: b, routes: enrichedRoutes, warnings, mock: config.useMock };
+    if (cache.size >= 256) cache.delete(cache.keys().next().value);
     cache.set(key, { expires: Date.now() + config.routeCacheTtlMs, value: result });
     res.json(result);
   } catch (err) {

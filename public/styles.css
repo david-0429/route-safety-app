@@ -21,3 +21,5 @@ dialog{border:0;border-radius:20px;padding:24px;width:min(480px,calc(100% - 32px
 
 
 #loginForm:not([hidden]){display:grid;gap:8px;margin:12px 0}#emailSubmit{background:#176b87;color:white;border:0;font-weight:600}#loginForm[hidden]{display:none}
+
+#favorites{border:0;background:transparent;color:#68747c;display:grid;place-items:center;padding:0;width:38px;height:38px;border-radius:50%}#favorites:hover{background:#edf3f5}.recent[hidden]{display:none}.recent{margin-top:5px;border:1px solid var(--line);border-radius:12px;background:white;overflow:hidden}.recent-head{display:flex;align-items:center;justify-content:space-between;padding:6px 10px;color:var(--muted);font-size:12px}.recent-head button{border:0;padding:4px;font-size:11px;color:var(--muted)}.recent-item{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;padding:9px 12px}.recent-item:before{content:"↶";margin-right:10px;color:var(--muted)}

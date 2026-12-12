@@ -6,33 +6,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-*{box-sizing:border-box}
-body{margin:0;font:15px/1.5 system-ui,"Noto Sans KR","Malgun Gothic",sans-serif;color:#16202b;background:#eef1f4}
-.wrap{max-width:1100px;margin:0 auto;padding:14px}
-h1{font-size:21px;margin:4px 0 12px}
-.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:end;background:#fff;border:1px solid #d9e0e7;border-radius:10px;padding:12px}
-.bar div{flex:1 1 160px}
-label{display:block;font-size:12px;color:#5f6c7b;margin-bottom:3px}
-input{width:100%;padding:9px 10px;border:1px solid #d9e0e7;border-radius:8px;font:inherit}
-button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid #d9e0e7;background:#fff;padding:9px 14px}
-button.go{background:#0b6bcb;border-color:#0b6bcb;color:#fff;font-weight:700}
-#msg{min-height:22px;margin:8px 2px;font-size:13px;color:#5f6c7b}
-#msg.err{color:#d6343c}
-.layout{display:grid;grid-template-columns:1.6fr 1fr;gap:12px}
-#map{height:62vh;min-height:380px;border-radius:10px;border:1px solid #d9e0e7}
-aside{background:#fff;border:1px solid #d9e0e7;border-radius:10px;padding:12px}
-aside h2{font-size:15px;margin:0 0 8px}
-.rt{display:block;width:100%;text-align:left;margin-bottom:8px;padding:10px 12px}
-.rt.on{border:2px solid #0b6bcb;background:#eef5fc}
-.rt b{font-size:17px}
-.rt small{display:block;color:#5f6c7b}
-.soon{margin-top:12px;padding:10px;border-radius:8px;background:#f4f6f8;color:#5f6c7b;font-size:13px}
-@media(max-width:780px){.layout{grid-template-columns:1fr}}
+*{box-sizing:border-box} :root{--ink:#172d40;--blue:#2465d7;--muted:#627386;--line:#dce4ec} body{margin:0;font:14px/1.55 system-ui,"Malgun Gothic",sans-serif;color:var(--ink);background:#f5f7fa} .wrap{display:grid;grid-template-columns:390px minmax(0,1fr);grid-template-rows:auto auto auto 1fr;min-height:100dvh} header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;background:white;border-bottom:1px solid var(--line);padding:14px 24px} h1{margin:0;font-size:23px;letter-spacing:-1px} h1 span{color:var(--blue)} header small{color:var(--muted)} .bar{grid-column:1;display:grid;grid-template-columns:1fr 42px;gap:10px;padding:20px;background:white} .bar div{grid-column:1} #sw{grid-column:2;grid-row:1/3;align-self:center} .go{grid-column:1/-1} label{display:block;font-size:12px;font-weight:650;color:var(--muted);margin-bottom:5px} input,button{font:inherit;border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:white;color:var(--ink)} input{width:100%} button{cursor:pointer} button:disabled{opacity:.6;cursor:wait} button:focus-visible,input:focus-visible{outline:3px solid #91b7ff;outline-offset:2px} .go{background:var(--blue);color:white;font-weight:700;border:0} #msg{grid-column:1;padding:0 20px 12px;background:white;color:var(--muted);font-size:12px;overflow-wrap:anywhere} #msg.err{color:#b42318} .layout{display:contents} #map{grid-column:2;grid-row:2/5;min-height:calc(100dvh - 64px);z-index:0} aside{grid-column:1;background:white;padding:18px 20px;border-top:1px solid var(--line)} aside h2{font-size:17px;margin:0 0 12px} .rt{display:block;width:100%;text-align:left;margin-bottom:10px;padding:14px;border:1px solid var(--line)} .rt.on{border:2px solid var(--blue);background:#eff5ff} .rt b{font-size:25px;letter-spacing:-1px} .rt small{display:block;color:var(--muted)} .soon{margin-top:20px;padding:14px;background:#f5f7fa;border-radius:12px;color:var(--muted);font-size:13px} .soon strong{display:block;color:var(--ink);font-size:14px;margin-bottom:8px} .source{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line)} .source span:last-child{text-align:right} .eyebrow{font-size:11px;color:var(--muted);letter-spacing:1px;font-weight:700} @media(max-width:760px){.wrap{display:flex;flex-direction:column} header{padding:12px 16px} header small{font-size:11px} .bar{padding:14px 16px} #msg{padding:0 16px 10px} .layout{display:flex;flex-direction:column} #map{height:45dvh;min-height:280px} aside{border-radius:20px 20px 0 0;position:relative;margin-top:-12px;z-index:1;padding:20px 16px}}
 </style>
 </head>
 <body>
 <div class="wrap">
-<h1>경로 안전 브리핑</h1>
+<header><h1><span>Safe</span>Route</h1><small>경로 안전 브리핑</small></header>
 <div class="bar">
 <div><label for="a">출발지</label><input id="a" value="수원역"></div>
 <button id="sw" aria-label="출발지와 목적지 바꾸기">⇄</button>
@@ -43,9 +22,9 @@ aside h2{font-size:15px;margin:0 0 8px}
 <div class="layout">
 <div id="map"></div>
 <aside>
-<h2>경로 선택</h2>
+<div class="eyebrow">ROUTE BRIEFING</div><h2>경로 비교</h2>
 <div id="routes">출발지와 목적지를 입력하고 검색해 주세요.</div>
-<div class="soon">사고, 블랙아이스, CCTV 등 경로 위 위험 정보는 다음 단계에서 이곳과 지도에 표시돼요.</div>
+<div class="soon"><strong>안전 브리핑 · 산정 보류</strong><p>위험 데이터가 충분하지 않아 안전 여부를 판단할 수 없어요.</p><div class="source"><span>교통 돌발정보</span><span id="trafficState">미확인</span></div><div class="source"><span>도로날씨</span><span id="weatherState">경로 매칭 대기</span></div><div class="source"><span>결빙 취약구간</span><span id="iceState">미연동</span></div></div>
 </aside>
 </div>
 </div>
@@ -68,14 +47,14 @@ function draw() {
   order.forEach(function (i) {
     var on = i === sel;
     var line = L.polyline(data.routes[i].path.map(function (p) { return [p[1], p[0]]; }), {
-      color: on ? "#0b6bcb" : "#8a97a6", weight: on ? 6 : 4, opacity: on ? 0.95 : 0.8, dashArray: on ? null : "8 8"
+      color: on ? "#2465d7" : "#8a97a6", weight: on ? 6 : 4, opacity: on ? 0.95 : 0.8, dashArray: on ? null : "8 8"
     }).addTo(layer);
     line.on("click", function () { sel = i; draw(); renderList(); });
   });
   [[data.from, "A"], [data.to, "B"]].forEach(function (e) {
     L.marker([e[0].y, e[0].x], { icon: L.divIcon({ className: "", iconSize: [26, 26], iconAnchor: [13, 13],
       html: '<div style="width:26px;height:26px;border-radius:50%;background:#16202b;color:#fff;font:700 13px/26px sans-serif;text-align:center;border:2px solid #fff">' + e[1] + "</div>" }) })
-      .bindTooltip(e[0].name).addTo(layer);
+      .bindTooltip(Object.assign(document.createElement("span"), {textContent:e[0].name})).addTo(layer);
   });
   var pts = data.routes[sel].path.map(function (p) { return [p[1], p[0]]; });
   map.fitBounds(L.latLngBounds(pts), { padding: [30, 30] });
@@ -84,13 +63,17 @@ function draw() {
 function renderList() {
   var box = $("routes"); box.textContent = "";
   var base = data.routes[0];
+  var coverage = data.routes[sel].safety?.coverage || {};
+  $("trafficState").textContent = coverage.traffic === "not_verified" ? "수신 미확인" : "경로 데이터 미확인";
+  $("weatherState").textContent = "경로 매칭 대기";
+  $("iceState").textContent = "미연동";
   data.routes.forEach(function (r, i) {
     var b = document.createElement("button");
-    b.className = "rt" + (i === sel ? " on" : ""); b.type = "button";
+    b.className = "rt" + (i === sel ? " on" : ""); b.type = "button"; b.setAttribute("aria-pressed", String(i === sel));
     var t = document.createElement("b"); t.textContent = fmtTime(r.durationS);
     var s = document.createElement("small");
-    var diff = i === 0 ? "추천 경로" : "대체 경로 " + i + " · 추천 경로보다 " + Math.round((r.durationS - base.durationS) / 60) + "분";
-    s.textContent = (r.distanceM / 1000).toFixed(1) + " km · " + diff;
+    var diff = i === 0 ? "기본 경로" : "대체 경로 " + i + " · 기본 대비 " + (r.durationS >= base.durationS ? "+" : "") + Math.round((r.durationS - base.durationS) / 60) + "분";
+    s.textContent = (r.distanceM / 1000).toFixed(1) + " km · " + diff + " · 정체 미반영";
     b.appendChild(t); b.appendChild(s);
     b.onclick = function () { sel = i; draw(); renderList(); };
     box.appendChild(b);
@@ -98,6 +81,7 @@ function renderList() {
 }
 
 async function search() {
+  if ($("go").disabled) return;
   var a = $("a").value.trim(), b = $("b").value.trim();
   if (!a || !b) { say("출발지와 목적지를 모두 입력해 주세요.", true); return; }
   $("go").disabled = true; say("경로를 찾는 중이에요…");
@@ -105,6 +89,7 @@ async function search() {
     var res = await fetch("/api/route?from=" + encodeURIComponent(a) + "&to=" + encodeURIComponent(b));
     var j = await res.json();
     if (!res.ok) throw new Error(j.error || "오류가 발생했어요");
+    if (!Array.isArray(j.routes) || !j.routes.length) throw new Error("검색된 경로가 없어요.");
     data = j; sel = 0; draw(); renderList();
     var notes = (j.warnings || []).slice();
     if (j.mock) notes.unshift("샘플 모드: 실제 도로가 아닌 가상의 경로예요.");

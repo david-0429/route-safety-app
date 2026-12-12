@@ -9,12 +9,12 @@
 </head>
 <body>
 <div class="wrap">
-<header><h1><span>Safe</span>Route</h1><div class="header-actions"><button id="mode" type="button" aria-pressed="true">데모 모드</button></div></header>
-<button id="searchSummary" hidden aria-expanded="false"><span id="summaryText"></span><span>⌄</span></button><div class="bar">
+<header><h1><span>Safe</span>Route</h1><div class="header-actions"><button id="account" type="button" aria-label="내 계정 및 즐겨찾기"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg></button><button id="mode" type="button" aria-pressed="true">데모 모드</button></div></header>
+<button id="searchSummary" hidden aria-expanded="false"><span id="summaryText"></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1L20 7l-4-4L4 15z"/></svg></button><div class="bar">
 <div><label for="a">출발지</label><input id="a" value="수원역"></div>
 <button id="sw" aria-label="출발지와 목적지 바꾸기">⇄</button>
 <div><label for="b">목적지</label><input id="b" value="판교역"></div>
-<div class="pick-actions"><button id="pickA" type="button">지도에서 출발지 선택</button><button id="pickB" type="button">지도에서 목적지 선택</button></div><button class="go" id="go">경로 검색</button>
+<div class="favorite-actions"><button id="favA" type="button">☆ 출발지 저장</button><button id="favB" type="button">☆ 목적지 저장</button><button id="favOpen" type="button">즐겨찾기</button></div><div class="pick-actions"><button id="pickA" type="button">지도에서 출발지 선택</button><button id="pickB" type="button">지도에서 목적지 선택</button></div><button class="go" id="go">경로 검색</button>
 </div>
 <div id="msg" role="status"></div>
 <div class="layout">
@@ -29,5 +29,5 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="/app.js" defer></script>
 <dialog id="hazardDialog" aria-labelledby="hazardTitle"><div class="dialog-head"><h2 id="hazardTitle">상세 정보</h2><button id="closeHazard" aria-label="닫기">×</button></div><div id="hazardBody"></div></dialog>
-</body>
+<dialog id="accountDialog" aria-labelledby="accountTitle"><div class="dialog-head"><h2 id="accountTitle">내 장소</h2><button id="accountClose" aria-label="닫기">×</button></div><p id="accountNote">계정 연동 준비 중 · 이 브라우저에만 저장되는 체험용 즐겨찾기입니다.</p><div id="favoriteList"></div></dialog></body>
 </html>

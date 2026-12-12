@@ -30,13 +30,13 @@ function openHazard(h){
 document.getElementById('closeHazard').onclick=()=>detailDialog.close();
 detailDialog.addEventListener('click',e=>{if(e.target===detailDialog){const r=detailDialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)detailDialog.close();}});
 
-var active='all', markers=new Map(), demo=true;
-function visibleHazards(){return (data.routes[sel].hazards||[]).filter(h=>active==='all'||h.kind===active);}
+var active=new Set(Object.keys(kinds)), markers=new Map(), demo=true;
+function visibleHazards(){return (data.routes[sel].hazards||[]).filter(h=>active.has(kinds[h.kind]?h.kind:'other'));}
 function renderEvents(){
  var filters=$('filters');filters.replaceChildren();
  Object.entries({all:['전체'],...kinds}).forEach(([key,v])=>{
-  var b=document.createElement('button');b.type='button';b.innerHTML=glyph(key);b.title=v[0];b.setAttribute("aria-label",v[0]);b.style.color=key==="all"?"#2465d7":v[1];b.setAttribute('aria-pressed',String(active===key));
-  b.onclick=()=>{active=key;draw(false);renderEvents();};filters.append(b);
+  var b=document.createElement('button');b.type='button';b.innerHTML=glyph(key);b.title=v[0];b.setAttribute("aria-label",v[0]);b.style.color=key==="all"?"#2465d7":v[1];b.setAttribute('aria-pressed',String(key==='all'?active.size===Object.keys(kinds).length:active.has(key)));
+  b.onclick=()=>{if(key==='all'){active=new Set(active.size===Object.keys(kinds).length?[]:Object.keys(kinds));}else if(active.has(key))active.delete(key);else active.add(key);draw(false);renderEvents();};filters.append(b);
  });
  var box=$('events');box.replaceChildren();
  var hazards=visibleHazards();
@@ -126,7 +126,7 @@ async function search() {
     var j = await res.json();
     if (!res.ok) throw new Error(j.error || "오류가 발생했어요");
     if (!Array.isArray(j.routes) || !j.routes.length) throw new Error("검색된 경로가 없어요.");
-    data = j; sel = 0; active="all"; draw(); renderList();
+    data = j; sel = 0; active=new Set(Object.keys(kinds)); draw(); renderList();
     var notes = (j.warnings || []).slice();
     if (j.mock) notes.unshift("데모 모드 · 실제 운전 판단 금지");
     say(notes.join(" ") || j.from.name + " → " + j.to.name);
@@ -145,4 +145,8 @@ sheet.addEventListener('keydown',e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){
 $("go").onclick = search;
 $("sw").onclick = function () { var t = $("a").value; $("a").value = $("b").value; $("b").value = t; search(); };
 [$("a"), $("b")].forEach(function (el) { el.addEventListener("keydown", function (e) { if (e.key === "Enter") search(); }); });
+const controls=L.control({position:'topright'});
+let pick=null;
+controls.onAdd=()=>{const el=L.DomUtil.create('div','leaflet-bar');L.DomEvent.disableClickPropagation(el);const add=(label,symbol,fn)=>{const b=document.createElement('button');b.type='button';b.title=label;b.setAttribute('aria-label',label);b.textContent=symbol;b.style.cssText='display:block;width:38px;height:38px;padding:0;border-radius:0';b.onclick=fn;el.append(b);};add('현재 위치를 출발지로 설정','◎',()=>{if(!navigator.geolocation){say('위치 기능을 사용할 수 없어요.',true);return;}navigator.geolocation.getCurrentPosition(p=>{if($('go').disabled)return;$('a').value=p.coords.longitude.toFixed(6)+','+p.coords.latitude.toFixed(6);search();},()=>say('위치 권한 또는 위치 정보를 확인해 주세요.',true),{timeout:10000,maximumAge:30000});});add('지도에서 출발지 선택','●',()=>{pick='a';say('지도에서 출발지를 선택해 주세요.');});add('지도에서 목적지 선택','◆',()=>{pick='b';say('지도에서 목적지를 선택해 주세요.');});add('전체 경로 보기','⛶',()=>{if(data){setSnap(0);draw();}});return el;};controls.addTo(map);
+map.on('click',e=>{if(!pick||$('go').disabled)return;$(pick).value=e.latlng.lng.toFixed(6)+','+e.latlng.lat.toFixed(6);pick=null;search();});
 search();

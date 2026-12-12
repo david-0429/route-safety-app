@@ -18,9 +18,9 @@
 </div>
 <div id="msg" role="status"></div>
 <aside id="routeSheet"><button id="sheetToggle" type="button" aria-expanded="false" aria-label="경로 정보 펼치기"><span></span></button>
-<h2>자동차 경로</h2>
+<h2 id="sheetHeading">자동차 경로</h2>
 <div id="routes">출발지와 목적지를 입력하고 검색해 주세요.</div>
-<div id="details" hidden><section class="traffic"><h2>위치 추적 (시험 기능)</h2><p>화면이 켜진 상태에서만 작동합니다. 운전 중 조작하지 마세요. 내비게이션이나 안전 보장을 제공하지 않습니다.</p><button id="drive" type="button">위치 추적 시작</button> <label><input id="voice" type="checkbox"> 음성 알림</label><p id="driveState" role="status"></p></section><section class="traffic"><h2>구간별 교통 상황</h2><div id="trafficSegments"></div></section><div class="soon"><strong>안전 브리핑</strong><div id="score" class="score">—</div><p id="scoreNote">위험 데이터가 충분하지 않아 안전 여부를 판단할 수 없어요.</p><details class="coverage"><summary>데이터 수신 상태</summary><div class="source"><span>교통 돌발정보</span><span id="trafficState">미확인</span></div><div class="source"><span>도로날씨</span><span id="weatherState">경로 매칭 대기</span></div><div class="source"><span>결빙 취약구간</span><span id="iceState">미연동</span></div></details></div>
+<div id="details" hidden><section class="traffic"><h2>구간별 교통 상황</h2><div id="trafficSegments"></div></section><div class="soon"><strong>안전 브리핑</strong><div id="score" class="score">—</div><p id="scoreNote">위험 데이터가 충분하지 않아 안전 여부를 판단할 수 없어요.</p><details class="coverage"><summary>데이터 수신 상태</summary><div class="source"><span>교통 돌발정보</span><span id="trafficState">미확인</span></div><div class="source"><span>도로날씨</span><span id="weatherState">경로 매칭 대기</span></div><div class="source"><span>결빙 취약구간</span><span id="iceState">미연동</span></div></details></div>
 <h2 style="margin-top:20px">경로 위 위험 정보</h2><div id="filters" class="filters" aria-label="위험 정보 필터"></div><div id="events" aria-live="polite">경로를 검색해 주세요.</div></div></aside></div><div class="layout">
 <div id="map"></div>
 

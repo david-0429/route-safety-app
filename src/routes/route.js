@@ -58,7 +58,9 @@ router.get('/route', async (req, res, next) => {
     if (demo) warnings.push('가상 교통 및 위험 정보입니다. 실제 운전에 사용하지 마세요.');
     else warnings.push('경로별 위험 정보가 아직 확보되지 않아 안전점수를 산정하지 않아요.');
     const enrichedRoutes = routes.map(route => assess(route,hazards,demo?{traffic:'sample',weather:'sample',ice:'sample'}:coverage,{mock:demo}));
-    const result = { from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, geometrySource: config.useMock ? "sample" : "osrm", trafficSource: demo ? "sample" : "unavailable" };
+    const fastestIndex = enrichedRoutes.length ? 0 : null;
+    const lowerRiskIndex = demo && enrichedRoutes.length ? enrichedRoutes.reduce((best,r,i)=>r.safety.score>enrichedRoutes[best].safety.score?i:best,0) : null;
+    const result = { recommendations:{fastestIndex,lowerRiskIndex}, from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, geometrySource: config.useMock ? "sample" : "osrm", trafficSource: demo ? "sample" : "unavailable" };
     if (cache.size >= 256) cache.delete(cache.keys().next().value);
     cache.set(key, { expires: Date.now() + config.routeCacheTtlMs, value: result });
     res.json(result);

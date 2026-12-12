@@ -12,13 +12,19 @@ async function diagnose() {
   const key = process.env.ITS_API_KEY;
   const its = async () => {
     if (!key) return {status:'not_configured'};
+    const start = Date.now();
     try {
       const url = new URL('/eventInfo', process.env.ITS_BASE_URL || 'https://openapi.its.go.kr:9443');
       url.search = new URLSearchParams({apiKey:key,type:'all',eventType:'all',getType:'json',minX:'126.95',maxX:'127.20',minY:'37.20',maxY:'37.45'});
       const r = await fetch(url,{signal:AbortSignal.timeout(15000),redirect:'error'});
       const data = await r.json().catch(()=>null);
-      return {status:r.ok?'http_response':'http_error',httpStatus:r.status,json:!!data};
-    } catch { return {status:'unavailable'}; }
+      return {status:r.ok?'http_response':'http_error',httpStatus:r.status,json:!!data,elapsedMs:Date.now()-start};
+     } catch (err) {
+      const allowed = new Set(['UND_ERR_CONNECT_TIMEOUT','UND_ERR_HEADERS_TIMEOUT','UND_ERR_SOCKET','ENOTFOUND','EAI_AGAIN','ECONNREFUSED','ECONNRESET','ETIMEDOUT','ENETUNREACH','EHOSTUNREACH','CERT_HAS_EXPIRED','UNABLE_TO_VERIFY_LEAF_SIGNATURE','DEPTH_ZERO_SELF_SIGNED_CERT','ERR_TLS_CERT_ALTNAME_INVALID']);
+      const raw = err?.cause?.code;
+      const code = allowed.has(raw) ? raw : err?.name === 'TimeoutError' ? 'REQUEST_TIMEOUT' : 'OTHER';
+      return {status:'unavailable',code,elapsedMs:Date.now()-start};
+    }
   };
   const [traffic,weather] = await Promise.all([its(),getWeatherByCctv('0500C00001')]);
   return {traffic,weather:{status:weather.status,itemCount:weather.items.length},checkedAt:new Date().toISOString()};

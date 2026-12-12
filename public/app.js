@@ -116,7 +116,7 @@ function renderList() {
   });
 }
 
-async function search() {
+async function search(record=false) {
   if ($("go").disabled) return;
   var a = $("a").value.trim(), b = $("b").value.trim();
   if (!a || !b) { say("출발지와 목적지를 모두 입력해 주세요.", true); return; }
@@ -126,7 +126,7 @@ async function search() {
     var j = await res.json();
     if (!res.ok) throw new Error(j.error || "오류가 발생했어요");
     if (!Array.isArray(j.routes) || !j.routes.length) throw new Error("검색된 경로가 없어요.");
-    data = j; $("summaryText").textContent=j.from.name+" → "+j.to.name; $("searchSummary").hidden=false; document.querySelector(".wrap").classList.add("searched"); document.querySelector(".wrap").classList.remove("editing"); $("searchSummary").setAttribute("aria-expanded","false"); $("details").hidden=false; requestAnimationFrame(()=>{map.invalidateSize();if(data)draw();}); sel = 0; active=new Set(Object.keys(kinds)); draw(); renderList();
+    if(record===true)rememberRecent(a,b); hideRecent(); syncStars(); data = j; $("summaryText").textContent=j.from.name+" → "+j.to.name; $("searchSummary").hidden=false; document.querySelector(".wrap").classList.add("searched"); document.querySelector(".wrap").classList.remove("editing"); $("searchSummary").setAttribute("aria-expanded","false"); $("details").hidden=false; requestAnimationFrame(()=>{map.invalidateSize();if(data)draw();}); sel = 0; active=new Set(Object.keys(kinds)); draw(); renderList();
     var notes = (j.warnings || []).slice();
     if (j.mock) notes.unshift("데모 모드 · 실제 운전 판단 금지");
     say(notes.join(" ") || j.from.name + " → " + j.to.name);
@@ -134,33 +134,40 @@ async function search() {
   $("go").disabled = false;
 }
 $("mode").onclick=()=>{if($("go").disabled)return;demo=!demo;$("mode").textContent=demo?"데모 모드":"실제 모드";$("mode").setAttribute("aria-pressed",String(demo));layer.clearLayers();data=null;$("routes").textContent="경로를 다시 검색하는 중이에요.";$("events").textContent="";$("trafficSegments").textContent="";$("filters").replaceChildren();$("score").textContent="—";$("scoreNote").textContent="데이터 확인 중";search();};
-$("go").onclick = search;
+$("go").onclick = ()=>search(true);
 $("sw").onclick = function () { var t = $("a").value; $("a").value = $("b").value; $("b").value = t; search(); };
-[$("a"), $("b")].forEach(function (el) { el.addEventListener("keydown", function (e) { if (e.key === "Enter") search(); }); });
+[$("a"), $("b")].forEach(function (el) { el.addEventListener("keydown", function (e) { if (e.key === "Enter") search(true); }); });
 const controls=L.control({position:'bottomright'});
 let pick=null;
 controls.onAdd=()=>{const el=L.DomUtil.create('div','map-fabs');L.DomEvent.disableClickPropagation(el);const add=(label,symbol,fn)=>{const b=document.createElement('button');b.type='button';b.title=label;b.setAttribute('aria-label',label);b.innerHTML='<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+symbol+'</svg>';b.onclick=fn;el.append(b);};add('현재 위치를 출발지로 설정','<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>',()=>{if(!navigator.geolocation){say('위치 기능을 사용할 수 없어요.',true);return;}navigator.geolocation.getCurrentPosition(p=>{if($('go').disabled)return;$('a').value=p.coords.longitude.toFixed(6)+','+p.coords.latitude.toFixed(6);search();},()=>say('위치 권한 또는 위치 정보를 확인해 주세요.',true),{timeout:10000,maximumAge:30000});});add('전체 경로 보기','<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>',()=>{if(data){draw();}});return el;};controls.addTo(map);
 map.on('click',e=>{if(!pick||$('go').disabled)return;$(pick).value=e.latlng.lng.toFixed(6)+','+e.latlng.lat.toFixed(6);pick=null;search();});
 $("searchSummary").onclick=()=>{const w=document.querySelector(".wrap");const editing=w.classList.toggle("editing");$("searchSummary").setAttribute("aria-expanded",String(editing));requestAnimationFrame(()=>map.invalidateSize());};
 
-for(const [id,target] of [["pickA","a"],["pickB","b"]])$(id).onclick=()=>{pick=target;document.querySelector(".wrap").classList.remove("editing");$("searchSummary").setAttribute("aria-expanded","false");say("지도에서 위치를 선택해 주세요.");requestAnimationFrame(()=>map.invalidateSize());};
-search();
 
 
-const accountDialog=$("accountDialog");
+const accountDialog=$("accountDialog"),favoriteDialog=$("favoriteDialog");
 let client=null,user=null,cloud=[],ready=false,busy=false;
 const favoriteKey="saferoute-local-favorites-v1";
 function local(){try{const v=JSON.parse(localStorage.getItem(favoriteKey)||"[]");return Array.isArray(v)?v.filter(x=>typeof x==="string").slice(0,50):[];}catch{return [];}}
 function values(){return user?cloud:local();}
 function syncStars(){for(const [id,target] of [["favA","a"],["favB","b"]])$(id).setAttribute("aria-pressed",String(values().includes($(target).value.trim())));}
 function note(t){$("accountNote").textContent=t;}
-function renderFavorites(){const list=$("favoriteList");list.replaceChildren();for(const value of values()){const row=document.createElement("div");row.className="favorite-row";const name=document.createElement("strong");name.textContent=value;row.append(name);for(const [label,target] of [["출발","a"],["도착","b"],["삭제",null]]){const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=()=>{if(target){$(target).value=value;syncStars();accountDialog.close();document.querySelector(".wrap").classList.add("editing");$("searchSummary").setAttribute("aria-expanded","true");map.invalidateSize();}else toggle(value);};row.append(b);}list.append(row);}if(!list.children.length)list.textContent="저장된 장소가 없어요.";syncStars();}
+function renderFavorites(){$("favoriteNote").textContent=user?"계정에 저장된 장소":"이 브라우저에 저장된 장소";const list=$("favoriteList");list.replaceChildren();for(const value of values()){const row=document.createElement("div");row.className="favorite-row";const name=document.createElement("strong");name.textContent=value;row.append(name);for(const [label,target] of [["출발","a"],["도착","b"],["삭제",null]]){const b=document.createElement("button");b.type="button";b.textContent=label;b.onclick=()=>{if(target){$(target).value=value;syncStars();favoriteDialog.close();document.querySelector(".wrap").classList.add("editing");$("searchSummary").setAttribute("aria-expanded","true");map.invalidateSize();}else toggle(value);};row.append(b);}list.append(row);}if(!list.children.length)list.textContent="저장된 장소가 없어요.";syncStars();}
 async function toggle(value){if(!value||value.length>300||busy)return;busy=true;try{const old=values(),exists=old.includes(value);if(!exists&&old.length>=50)throw Error("최대 50개까지 저장할 수 있어요.");if(user){const uid=user.id;const q=exists?client.from("favorites").delete().eq("user_id",uid).eq("place",value):client.from("favorites").insert({user_id:uid,place:value});const {error}=await q;if(error)throw error;if(user?.id===uid)cloud=exists?old.filter(x=>x!==value):[...old,value];}else localStorage.setItem(favoriteKey,JSON.stringify(exists?old.filter(x=>x!==value):[...old,value]));renderFavorites();}catch{say("즐겨찾기를 변경하지 못했어요.",true);}finally{busy=false;}}
-function openFavorites(){renderFavorites();if(!accountDialog.open)accountDialog.showModal();}
-$("account").onclick=openFavorites;$("accountClose").onclick=()=>accountDialog.close();
+function openFavorites(){renderFavorites();if(!favoriteDialog.open)favoriteDialog.showModal();}
+$("favorites").onclick=openFavorites;$("favoriteClose").onclick=()=>favoriteDialog.close();$("account").onclick=()=>accountDialog.showModal();$("accountClose").onclick=()=>accountDialog.close();
 for(const [id,target] of [["favA","a"],["favB","b"]]){$(id).onclick=()=>toggle($(target).value.trim());$(target).addEventListener("input",syncStars);}
 document.addEventListener("click",()=>syncStars());
-async function sessionChanged(session){user=session?.user||null;cloud=[];$("account").classList.toggle("signed-in",!!user);$("account").setAttribute("aria-label",user?"로그인된 계정 및 즐겨찾기":"로그인 및 즐겨찾기");$("loginForm").hidden=!!user||!ready;$("logout").hidden=!user;note(user?"계정에 저장된 장소":ready?"로그인하면 기기 간 동기화됩니다. 비로그인 저장은 이 브라우저에만 유지됩니다.":"계정 연결 대기 · 이 브라우저에만 저장됩니다.");renderFavorites();if(user){const uid=user.id;const {data,error}=await client.from("favorites").select("place").eq("user_id",uid).order("created_at").limit(50);if(user?.id!==uid)return;if(error)note("저장 장소를 불러오지 못했어요.");else cloud=data.map(x=>x.place);renderFavorites();}}
+async function sessionChanged(session){user=session?.user||null;cloud=[];$("account").classList.toggle("signed-in",!!user);$("account").setAttribute("aria-label",user?"로그인된 계정 및 즐겨찾기":"로그인 및 즐겨찾기");$("loginForm").hidden=!!user||!ready;$("logout").hidden=!user;note(user?user.email||"로그인됨":ready?"이메일로 로그인":"계정 연결 대기");renderFavorites();if(user){const uid=user.id;const {data,error}=await client.from("favorites").select("place").eq("user_id",uid).order("created_at").limit(50);if(user?.id!==uid)return;if(error)$("favoriteNote").textContent="저장 장소를 불러오지 못했어요.";else cloud=data.map(x=>x.place);renderFavorites();}}
 $("loginForm").onsubmit=async e=>{e.preventDefault();if(!client)return;const b=$("emailSubmit");b.disabled=true;try{const {error}=await client.auth.signInWithOtp({email:$("email").value.trim(),options:{emailRedirectTo:location.origin+"/"}});if(error)throw error;note("이메일로 보낸 로그인 링크를 이 브라우저에서 열어 주세요.");}catch{note("로그인 링크를 보내지 못했어요. 이메일 주소와 인증 설정을 확인해 주세요.");}finally{b.disabled=false;}};
 $("logout").onclick=async()=>{const {error}=await client.auth.signOut();if(error)note("로그아웃에 실패했어요.");};
 (async()=>{try{const c=await fetch("/api/auth-config").then(r=>r.json());if(!c.url||!c.key||!window.supabase)return;client=window.supabase.createClient(c.url,c.key,{auth:{flowType:"pkce",detectSessionInUrl:true}});ready=true;client.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>sessionChanged(session).catch(()=>note("계정 정보를 확인하지 못했어요.")),0);});}catch{note("계정 연결 대기");}})();syncStars();
+
+const recentKey="saferoute-recent-v1";
+function recentValues(){try{const a=JSON.parse(sessionStorage.getItem(recentKey)||"[]");return Array.isArray(a)?a.filter(x=>typeof x==="string").slice(0,8):[];}catch{return [];}}
+function rememberRecent(a,b){try{sessionStorage.setItem(recentKey,JSON.stringify([...new Set([b,a,...recentValues()])].slice(0,8)));}catch{}}
+function hideRecent(){for(const id of ["recentA","recentB"])$(id).hidden=true;}
+function showRecent(target,id){hideRecent();const panel=$(id);panel.replaceChildren();const items=recentValues();if(!items.length)return;const head=document.createElement("div");head.className="recent-head";head.textContent="최근 검색";const clear=document.createElement("button");clear.type="button";clear.textContent="전체 삭제";clear.onclick=()=>{try{sessionStorage.removeItem(recentKey);}catch{}hideRecent();};head.append(clear);panel.append(head);for(const place of items){const b=document.createElement("button");b.type="button";b.className="recent-item";b.textContent=place;b.onclick=()=>{$(target).value=place;syncStars();hideRecent();};panel.append(b);}panel.hidden=false;}
+for(const [target,id] of [["a","recentA"],["b","recentB"]]){for(const ev of ["focus","click"])$(target).addEventListener(ev,()=>showRecent(target,id));$(target).addEventListener("keydown",e=>{if(e.key==="Escape")hideRecent();});}
+document.addEventListener("pointerdown",e=>{if(!e.target.closest(".place-field"))hideRecent();});
+search();

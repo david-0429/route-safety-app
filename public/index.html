@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 *{box-sizing:border-box} :root{--ink:#172d40;--blue:#2465d7;--muted:#627386;--line:#dce4ec} body{margin:0;font:14px/1.55 system-ui,"Malgun Gothic",sans-serif;color:var(--ink);background:#f5f7fa} .wrap{display:grid;grid-template-columns:390px minmax(0,1fr);grid-template-rows:auto auto auto 1fr;min-height:100dvh} header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;background:white;border-bottom:1px solid var(--line);padding:14px 24px} h1{margin:0;font-size:23px;letter-spacing:-1px} h1 span{color:var(--blue)} header small{color:var(--muted)} .bar{grid-column:1;display:grid;grid-template-columns:1fr 42px;gap:10px;padding:20px;background:white} .bar div{grid-column:1} #sw{grid-column:2;grid-row:1/3;align-self:center} .go{grid-column:1/-1} label{display:block;font-size:12px;font-weight:650;color:var(--muted);margin-bottom:5px} input,button{font:inherit;border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:white;color:var(--ink)} input{width:100%} button{cursor:pointer} button:disabled{opacity:.6;cursor:wait} button:focus-visible,input:focus-visible{outline:3px solid #91b7ff;outline-offset:2px} .go{background:var(--blue);color:white;font-weight:700;border:0} #msg{grid-column:1;padding:0 20px 12px;background:white;color:var(--muted);font-size:12px;overflow-wrap:anywhere} #msg.err{color:#b42318} .layout{display:contents} #map{grid-column:2;grid-row:2/5;min-height:calc(100dvh - 64px);z-index:0} aside{grid-column:1;background:white;padding:18px 20px;border-top:1px solid var(--line)} aside h2{font-size:17px;margin:0 0 12px} .rt{display:block;width:100%;text-align:left;margin-bottom:10px;padding:14px;border:1px solid var(--line)} .rt.on{border:2px solid var(--blue);background:#eff5ff} .rt b{font-size:25px;letter-spacing:-1px} .rt small{display:block;color:var(--muted)} .soon{margin-top:20px;padding:14px;background:#f5f7fa;border-radius:12px;color:var(--muted);font-size:13px} .soon strong{display:block;color:var(--ink);font-size:14px;margin-bottom:8px} .source{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line)} .source span:last-child{text-align:right} .eyebrow{font-size:11px;color:var(--muted);letter-spacing:1px;font-weight:700} @media(max-width:760px){.wrap{display:flex;flex-direction:column} header{padding:12px 16px} header small{font-size:11px} .bar{padding:14px 16px} #msg{padding:0 16px 10px} .layout{display:flex;flex-direction:column} #map{height:45dvh;min-height:280px} aside{border-radius:20px 20px 0 0;position:relative;margin-top:-12px;z-index:1;padding:20px 16px}}
-.filters{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.filters button{padding:5px 9px;font-size:12px}.filters button[aria-pressed=true]{background:#eff5ff;border-color:#2465d7}.event{display:block;width:100%;text-align:left;margin:8px 0;border-left:4px solid var(--event)}.event small{display:block;color:#627386}.score{font-size:26px;font-weight:750}.demo{color:#9a3412;font-weight:700}.filters button{display:grid;place-items:center;width:42px;height:42px;padding:0}.hazard-pin span{display:grid;place-items:center;width:36px;height:36px;border:2px solid white;border-radius:50%;color:white;box-shadow:0 2px 6px #0004;position:relative}.hazard-pin span:after{content:"";position:absolute;bottom:-6px;border-top:7px solid white;border-left:5px solid transparent;border-right:5px solid transparent}.hazard-pin svg{position:relative;z-index:1}#mode[aria-pressed=true]{background:#fff7ed;color:#9a3412;border-color:#fdba74;font-weight:700}#mode{padding:6px 12px}</style>
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.filters button{padding:5px 9px;font-size:12px}.filters button[aria-pressed=true]{background:#eff5ff;border-color:#2465d7}.event{display:block;width:100%;text-align:left;margin:8px 0;border-left:4px solid var(--event)}.event small{display:block;color:#627386}.score{font-size:26px;font-weight:750}.demo{color:#9a3412;font-weight:700}.filters button{display:grid;place-items:center;width:42px;height:42px;padding:0}.hazard-pin span{display:grid;place-items:center;width:36px;height:36px;border:2px solid white;border-radius:50%;color:white;box-shadow:0 2px 6px #0004;position:relative}.hazard-pin span:after{content:"";position:absolute;bottom:-6px;border-top:7px solid white;border-left:5px solid transparent;border-right:5px solid transparent}.hazard-pin svg{position:relative;z-index:1}#mode[aria-pressed=true]{background:#fff7ed;color:#9a3412;border-color:#fdba74;font-weight:700}#mode{padding:6px 12px}#sheet{display:none}.traffic{margin-top:18px}.traffic-strip{display:flex;height:12px;gap:3px;border-radius:6px;overflow:hidden;margin:12px 0}.traffic-strip button{min-width:4px;padding:0;border:0;border-radius:2px}.segment{display:flex;align-items:center;justify-content:space-between;font-size:12px;padding:8px 0;border-bottom:1px solid var(--line)}.segment button{padding:4px 8px;font-size:12px}.route-tags{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.route-tags span{font-size:11px;border-radius:5px;background:#e1eaf7;padding:3px 6px}.event{display:flex;gap:10px;align-items:center}.event svg{flex-shrink:0;color:var(--event)}@media(min-width:761px){.wrap{height:100dvh;overflow:hidden;grid-template-rows:auto auto auto minmax(0,1fr)}aside{overflow:auto;min-height:0}#map{min-height:0}}@media(max-width:760px){#sheet{display:grid;place-items:center;margin:-14px auto 8px;padding:0;width:48px;height:26px;border:0;background:transparent}aside.collapsed #details{display:none}aside.collapsed #sheet svg{transform:rotate(180deg)}} </style>
 </head>
 <body>
 <div class="wrap">
@@ -21,11 +21,11 @@
 <div id="msg" role="status"></div>
 <div class="layout">
 <div id="map"></div>
-<aside>
+<aside><button id="sheet" aria-expanded="true" aria-label="경로 상세 접기"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>
 <div class="eyebrow">ROUTE BRIEFING</div><h2>경로 비교</h2>
 <div id="routes">출발지와 목적지를 입력하고 검색해 주세요.</div>
-<div class="soon"><strong>안전 브리핑</strong><div id="score" class="score">—</div><p id="scoreNote">위험 데이터가 충분하지 않아 안전 여부를 판단할 수 없어요.</p><div class="source"><span>교통 돌발정보</span><span id="trafficState">미확인</span></div><div class="source"><span>도로날씨</span><span id="weatherState">경로 매칭 대기</span></div><div class="source"><span>결빙 취약구간</span><span id="iceState">미연동</span></div></div>
-<h2 style="margin-top:20px">경로 위 위험 정보</h2><div id="filters" class="filters" aria-label="위험 정보 필터"></div><div id="events" aria-live="polite">경로를 검색해 주세요.</div></aside>
+<div id="details"><section class="traffic"><h2>구간별 교통 상황</h2><div id="trafficSegments"></div></section><div class="soon"><strong>안전 브리핑</strong><div id="score" class="score">—</div><p id="scoreNote">위험 데이터가 충분하지 않아 안전 여부를 판단할 수 없어요.</p><div class="source"><span>교통 돌발정보</span><span id="trafficState">미확인</span></div><div class="source"><span>도로날씨</span><span id="weatherState">경로 매칭 대기</span></div><div class="source"><span>결빙 취약구간</span><span id="iceState">미연동</span></div></div>
+<h2 style="margin-top:20px">경로 위 위험 정보</h2><div id="filters" class="filters" aria-label="위험 정보 필터"></div><div id="events" aria-live="polite">경로를 검색해 주세요.</div></div></aside>
 </div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -57,7 +57,7 @@ function renderEvents(){
  if(!hazards.length){box.textContent=data.mock?'해당 유형의 가상 정보가 없어요.':'표시할 위험 정보가 없어요. 데이터 미수신은 안전을 의미하지 않아요.';return;}
  hazards.forEach(h=>{
   var b=document.createElement('button');b.className='event';b.style.setProperty('--event',(kinds[h.kind]||kinds.other)[1]);
-  b.textContent=h.title;var small=document.createElement('small');small.textContent='출발 후 '+h.km.toFixed(1)+' km · '+h.detail;b.append(small);
+  b.innerHTML=glyph(h.kind);var content=document.createElement("span");content.textContent=h.title;b.append(content);var small=document.createElement('small');small.textContent='출발 후 '+h.km.toFixed(1)+' km · '+h.detail;content.append(small);
   b.onclick=()=>{map.setView([h.y,h.x],Math.max(map.getZoom(),14));markers.get(h.id)?.openPopup();};box.append(b);
  });
 }
@@ -87,6 +87,22 @@ function draw(fit=true) {
   if(fit)map.fitBounds(L.latLngBounds(pts), { padding: [30, 30] });
 }
 
+function renderTraffic(){
+ const box=$('trafficSegments');box.replaceChildren();
+ const segments=data.routes[sel].trafficSegments||[];
+ if(!segments.length){box.textContent='구간별 교통정보 미수신';return;}
+ const colors={free:'#16a34a',slow:'#eab308',heavy:'#dc2626'};
+ const names={free:'원활',slow:'서행',heavy:'정체'};
+ const strip=document.createElement('div');strip.className='traffic-strip';box.append(strip);
+ segments.forEach(seg=>{
+  const focus=()=>map.fitBounds(L.latLngBounds(seg.path.map(p=>[p[1],p[0]])),{padding:[40,40],maxZoom:16});
+  const b=document.createElement('button');b.style.flex=String(seg.distanceM||1);b.style.background=colors[seg.state]||'#64748b';b.title=names[seg.state]||'미확인';b.setAttribute('aria-label',b.title+' 구간 보기');b.onclick=focus;strip.append(b);
+  const row=document.createElement('div');row.className='segment';
+  const label=document.createElement('span');label.textContent=(names[seg.state]||'미확인')+' · '+(seg.distanceM/1000).toFixed(1)+' km';
+  const speed=document.createElement('button');speed.textContent=Math.round(seg.speedKmh)+' km/h';speed.onclick=focus;row.append(label,speed);box.append(row);
+ });
+ const note=document.createElement('small');note.textContent='가상 속도 및 정체 정보';box.append(note);
+}
 function renderList() {
   var box = $("routes"); box.textContent = "";
   var base = data.routes[0];
@@ -99,7 +115,7 @@ function renderList() {
   $("score").textContent=Number.isFinite(score)?score+" / 100":"—";
   $("scoreNote").textContent=data.mock?"가상 데이터 기반 예시 점수 · 실제 운전 판단 금지":"위험 데이터가 충분하지 않아 안전 여부를 판단할 수 없어요.";
   $("scoreNote").className=data.mock?"demo":"";
-  renderEvents();
+  renderEvents(); renderTraffic();
   data.routes.forEach(function (r, i) {
     var b = document.createElement("button");
     b.className = "rt" + (i === sel ? " on" : ""); b.type = "button"; b.setAttribute("aria-pressed", String(i === sel));
@@ -108,6 +124,7 @@ function renderList() {
     var diff = i===0?(data.mock?"가상 교통 기준 최단 후보":"기본 경로"):"대체 경로 "+i;
     s.textContent = (r.distanceM / 1000).toFixed(1) + " km · " + diff + (data.mock?" · 가상 교통 반영":" · 정체 미반영");
     b.appendChild(t); b.appendChild(s);
+    if(data.mock){const tags=document.createElement("div");tags.className="route-tags";const labels=[];if(i===data.recommendations?.fastestIndex)labels.push("최단 시간 후보");if(i===data.recommendations?.lowerRiskIndex)labels.push("낮은 위험 후보");if(Number.isFinite(r.safety?.score))labels.push("예시 "+r.safety.score+"점");labels.forEach(v=>{const tag=document.createElement("span");tag.textContent=v;tags.append(tag);});b.append(tags);}
     b.onclick = function () { sel = i; draw(); renderList(); };
     box.appendChild(b);
   });
@@ -130,7 +147,8 @@ async function search() {
   } catch (e) { say(e.message, true); }
   $("go").disabled = false;
 }
-$("mode").onclick=()=>{if($("go").disabled)return;demo=!demo;$("mode").textContent=demo?"데모 모드":"실제 모드";$("mode").setAttribute("aria-pressed",String(demo));layer.clearLayers();data=null;$("routes").textContent="경로를 다시 검색하는 중이에요.";$("events").textContent="";$("filters").replaceChildren();$("score").textContent="—";$("scoreNote").textContent="데이터 확인 중";search();};
+$("mode").onclick=()=>{if($("go").disabled)return;demo=!demo;$("mode").textContent=demo?"데모 모드":"실제 모드";$("mode").setAttribute("aria-pressed",String(demo));layer.clearLayers();data=null;$("routes").textContent="경로를 다시 검색하는 중이에요.";$("events").textContent="";$("trafficSegments").textContent="";$("filters").replaceChildren();$("score").textContent="—";$("scoreNote").textContent="데이터 확인 중";search();};
+$("sheet").onclick=()=>{const a=document.querySelector("aside");const closed=a.classList.toggle("collapsed");$("sheet").setAttribute("aria-expanded",String(!closed));$("sheet").setAttribute("aria-label",closed?"경로 상세 펼치기":"경로 상세 접기");};
 $("go").onclick = search;
 $("sw").onclick = function () { var t = $("a").value; $("a").value = $("b").value; $("b").value = t; search(); };
 [$("a"), $("b")].forEach(function (el) { el.addEventListener("keydown", function (e) { if (e.key === "Enter") search(); }); });

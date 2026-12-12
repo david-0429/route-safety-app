@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 *{box-sizing:border-box} :root{--ink:#172d40;--blue:#2465d7;--muted:#627386;--line:#dce4ec} body{margin:0;font:14px/1.55 system-ui,"Malgun Gothic",sans-serif;color:var(--ink);background:#f5f7fa} .wrap{display:grid;grid-template-columns:390px minmax(0,1fr);grid-template-rows:auto auto auto 1fr;min-height:100dvh} header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;background:white;border-bottom:1px solid var(--line);padding:14px 24px} h1{margin:0;font-size:23px;letter-spacing:-1px} h1 span{color:var(--blue)} header small{color:var(--muted)} .bar{grid-column:1;display:grid;grid-template-columns:1fr 42px;gap:10px;padding:20px;background:white} .bar div{grid-column:1} #sw{grid-column:2;grid-row:1/3;align-self:center} .go{grid-column:1/-1} label{display:block;font-size:12px;font-weight:650;color:var(--muted);margin-bottom:5px} input,button{font:inherit;border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:white;color:var(--ink)} input{width:100%} button{cursor:pointer} button:disabled{opacity:.6;cursor:wait} button:focus-visible,input:focus-visible{outline:3px solid #91b7ff;outline-offset:2px} .go{background:var(--blue);color:white;font-weight:700;border:0} #msg{grid-column:1;padding:0 20px 12px;background:white;color:var(--muted);font-size:12px;overflow-wrap:anywhere} #msg.err{color:#b42318} .layout{display:contents} #map{grid-column:2;grid-row:2/5;min-height:calc(100dvh - 64px);z-index:0} aside{grid-column:1;background:white;padding:18px 20px;border-top:1px solid var(--line)} aside h2{font-size:17px;margin:0 0 12px} .rt{display:block;width:100%;text-align:left;margin-bottom:10px;padding:14px;border:1px solid var(--line)} .rt.on{border:2px solid var(--blue);background:#eff5ff} .rt b{font-size:25px;letter-spacing:-1px} .rt small{display:block;color:var(--muted)} .soon{margin-top:20px;padding:14px;background:#f5f7fa;border-radius:12px;color:var(--muted);font-size:13px} .soon strong{display:block;color:var(--ink);font-size:14px;margin-bottom:8px} .source{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line)} .source span:last-child{text-align:right} .eyebrow{font-size:11px;color:var(--muted);letter-spacing:1px;font-weight:700} @media(max-width:760px){.wrap{display:flex;flex-direction:column} header{padding:12px 16px} header small{font-size:11px} .bar{padding:14px 16px} #msg{padding:0 16px 10px} .layout{display:flex;flex-direction:column} #map{height:45dvh;min-height:280px} aside{border-radius:20px 20px 0 0;position:relative;margin-top:-12px;z-index:1;padding:20px 16px}}
-.filters{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.filters button{padding:5px 9px;font-size:12px}.filters button[aria-pressed=true]{background:#eff5ff;border-color:#2465d7}.event{display:block;width:100%;text-align:left;margin:8px 0;border-left:4px solid var(--event)}.event small{display:block;color:#627386}.score{font-size:26px;font-weight:750}.demo{color:#9a3412;font-weight:700}</style>
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.filters button{padding:5px 9px;font-size:12px}.filters button[aria-pressed=true]{background:#eff5ff;border-color:#2465d7}.event{display:block;width:100%;text-align:left;margin:8px 0;border-left:4px solid var(--event)}.event small{display:block;color:#627386}.score{font-size:26px;font-weight:750}.demo{color:#9a3412;font-weight:700}.filters button{display:grid;place-items:center;width:42px;height:42px;padding:0}.hazard-pin span{display:grid;place-items:center;width:36px;height:36px;border:2px solid white;border-radius:50%;color:white;box-shadow:0 2px 6px #0004;position:relative}.hazard-pin span:after{content:"";position:absolute;bottom:-6px;border-top:7px solid white;border-left:5px solid transparent;border-right:5px solid transparent}.hazard-pin svg{position:relative;z-index:1}</style>
 </head>
 <body>
 <div class="wrap">
@@ -42,12 +42,14 @@ function say(t, err) { $("msg").textContent = t; $("msg").className = err ? "err
 function fmtTime(s) { var m = Math.round(s / 60); return m >= 60 ? Math.floor(m / 60) + "시간 " + (m % 60) + "분" : m + "분"; }
 
 var kinds={accident:['사고','#dc4949'],work:['공사','#b45309'],ice:['결빙','#0786b5'],weather:['날씨','#7c3aed'],cctv:['CCTV','#475569'],other:['기타','#64748b']};
+var iconPaths={"all":"<path d=\"m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5\"/>","accident":"<path d=\"M12 3 22 21H2ZM12 9v5m0 3v1\"/>","work":"<rect x=\"3\" y=\"6\" width=\"18\" height=\"9\" rx=\"1\"/><path d=\"m4 14 7-7m1 7 7-7M6 15v6m12-6v6\"/>","ice":"<path d=\"M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M8 4l4 4 4-4M8 20l4-4 4 4\"/>","weather":"<path d=\"M5 15a4 4 0 0 1 0-8 6 6 0 0 1 11-1 5 5 0 0 1 2 9ZM8 18l-2 3m7-3-2 3m7-3-2 3\"/>","cctv":"<rect x=\"2\" y=\"6\" width=\"13\" height=\"12\" rx=\"2\"/><path d=\"m15 10 7-4v12l-7-4\"/>","other":"<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v6m0 3v1\"/>"};
+function glyph(kind){return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(iconPaths[kind]||iconPaths.other)+'</svg>';}
 var active='all', markers=new Map();
 function visibleHazards(){return (data.routes[sel].hazards||[]).filter(h=>active==='all'||h.kind===active);}
 function renderEvents(){
  var filters=$('filters');filters.replaceChildren();
  Object.entries({all:['전체'],...kinds}).forEach(([key,v])=>{
-  var b=document.createElement('button');b.type='button';b.textContent=v[0];b.setAttribute('aria-pressed',String(active===key));
+  var b=document.createElement('button');b.type='button';b.innerHTML=glyph(key);b.title=v[0];b.setAttribute("aria-label",v[0]);b.style.color=key==="all"?"#2465d7":v[1];b.setAttribute('aria-pressed',String(active===key));
   b.onclick=()=>{active=key;draw(false);renderEvents();};filters.append(b);
  });
  var box=$('events');box.replaceChildren();
@@ -78,7 +80,7 @@ function draw(fit=true) {
   visibleHazards().forEach(h=>{
    var color=(kinds[h.kind]||kinds.other)[1];
    var node=document.createElement('div');node.textContent=h.title+' · '+h.detail;
-   var marker=L.circleMarker([h.y,h.x],{radius:8,color:'#fff',weight:2,fillColor:color,fillOpacity:1}).bindPopup(node).addTo(layer);
+   var marker=L.marker([h.y,h.x],{icon:L.divIcon({className:'hazard-pin',html:'<span style="background:'+color+'">'+glyph(h.kind)+'</span>',iconSize:[36,42],iconAnchor:[18,40],popupAnchor:[0,-36]}),title:h.title,alt:h.title}).bindPopup(node).addTo(layer);
    markers.set(h.id,marker);
   });
   if(fit)map.fitBounds(L.latLngBounds(pts), { padding: [30, 30] });

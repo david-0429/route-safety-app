@@ -2,10 +2,10 @@ import {matchHazards} from '../lib/geo.js';
 const weights={accident:12,work:6,ice:10,weather:8,other:3,cctv:0};
 export function assess(route,hazards,coverage,{mock=false}={}){
  const matched=matchHazards(route.path,hazards);
- const complete=mock||['traffic','weather','ice'].every(k=>coverage[k]==='verified');
+ const complete=mock;
  const score=complete?Math.max(0,100-matched.reduce((n,h)=>n+(weights[h.kind]??3),0)):null;
  const delayS=complete?matched.reduce((n,h)=>n+(h.kind==='accident'?300:h.kind==='work'?180:0),0):null;
- return {...route,hazards:matched,safety:{score,level:score===null?'unknown':score>=75?'low':score>=50?'caution':'high',coverage},delayS,adjustedDurationS:delayS===null?null:route.durationS+delayS};
+ return {...route,hazards:matched,safety:{score,level:score===null?'unknown':score>=75?'low':score>=50?'caution':'high',coverage},delayS,adjustedDurationS:delayS===null?null:(route.trafficDurationS??route.durationS)+delayS};
 }
 export function sampleHazards(routes){
  const path=routes[0]?.path||[];

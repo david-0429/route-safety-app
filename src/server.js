@@ -37,6 +37,7 @@ app.get('/api/diagnostics', async (_req,res) => {
   res.json(await pending);
 });
 
+app.get('/api/auth-config', (_req,res)=>{const url=process.env.SUPABASE_URL||'',key=process.env.SUPABASE_PUBLISHABLE_KEY||'';res.set('Cache-Control','no-store').json(/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url)&&key.startsWith('sb_publishable_')?{url,key}:{url:null,key:null});});
 app.get('/api/health', (_req, res) => res.json({ ok: true, mock: config.useMock }));
 app.use('/api', routeRouter);
 app.use(express.static(fileURLToPath(new URL('../public', import.meta.url))));

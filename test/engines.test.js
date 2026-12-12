@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {matchHazards} from '../src/lib/geo.js';
+import {assess} from '../src/services/safety.js';
+import {simulateTraffic} from '../src/services/traffic-demo.js';
+const route={path:[[127,37],[127.01,37],[127.02,37],[127.03,37],[127.04,37]],durationS:600};
+const hazards=[{id:'a',kind:'accident',x:127.005,y:37.0005},{id:'b',kind:'work',x:127.005,y:37.01}];
+test('matches nearby hazard only',()=>{const r=matchHazards(route.path,hazards);assert.equal(r.length,1);assert.equal(r[0].id,'a');assert.ok(Math.abs(r[0].offM-56)<2);});
+test('unknown coverage never yields a score',()=>assert.equal(assess(route,[],{}).safety.score,null));
+test('demo score applies only matched hazard',()=>assert.equal(assess(route,hazards,{}, {mock:true}).safety.score,88));
+test('simulated traffic increases duration and preserves segment geometry',()=>{const r=simulateTraffic(route,0);assert.ok(r.trafficDurationS>600);assert.equal(r.trafficSource,'sample');assert.deepEqual(r.trafficSegments[0].path[0],route.path[0]);assert.deepEqual(r.trafficSegments.at(-1).path.at(-1),route.path.at(-1));});

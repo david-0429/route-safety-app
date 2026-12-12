@@ -53,7 +53,7 @@ function draw(fit=true) {
   order.forEach(function (i) {
     var on = i === sel;
     var line = L.polyline(data.routes[i].path.map(function (p) { return [p[1], p[0]]; }), {
-      color: on ? "#2465d7" : "#8a97a6", weight: on ? 6 : 4, opacity: on ? 0.95 : 0.8, dashArray: on ? null : "8 8"
+      color: on ? "#2465d7" : "#8a97a6", weight: on ? 7 : 6, opacity: on ? 0.95 : 0.8, dashArray: null
     }).addTo(layer);
     line.on("click", function () { sel = i; draw(); renderList(); });
   });
@@ -126,7 +126,7 @@ async function search(record=false) {
     var j = await res.json();
     if (!res.ok) throw new Error(j.error || "오류가 발생했어요");
     if (!Array.isArray(j.routes) || !j.routes.length) throw new Error("검색된 경로가 없어요.");
-    if(record===true)rememberRecent(a,b); hideRecent(); syncStars(); data = j; $("summaryText").textContent=j.from.name+" → "+j.to.name; $("searchSummary").hidden=false; document.querySelector(".wrap").classList.add("searched"); document.querySelector(".wrap").classList.remove("editing"); $("searchSummary").setAttribute("aria-expanded","false"); $("details").hidden=false; requestAnimationFrame(()=>{map.invalidateSize();if(data)draw();}); sel = 0; active=new Set(Object.keys(kinds)); draw(); renderList();
+    if(record===true)rememberRecent(a,b); placePanel.hidden=true; syncStars(); data = j; $("summaryText").textContent=j.from.name+" → "+j.to.name; $("searchSummary").hidden=false; document.querySelector(".wrap").classList.add("searched"); document.querySelector(".wrap").classList.remove("editing"); $("searchSummary").setAttribute("aria-expanded","false"); $("details").hidden=false; requestAnimationFrame(()=>{map.invalidateSize();if(data)draw();}); sel = 0; active=new Set(Object.keys(kinds)); draw(); renderList();
     var notes = (j.warnings || []).slice();
     if (j.mock) notes.unshift("데모 모드 · 실제 운전 판단 금지");
     say(notes.join(" ") || j.from.name + " → " + j.to.name);
@@ -169,9 +169,11 @@ const recentKey="saferoute-recent-v1";
 function recentValues(){try{const a=JSON.parse(sessionStorage.getItem(recentKey)||"[]");return Array.isArray(a)?a.filter(x=>typeof x==="string").slice(0,8):[];}catch{return [];}}
 function rememberRecent(a,b){try{sessionStorage.setItem(recentKey,JSON.stringify([...new Set([b,a,...recentValues()])].slice(0,8)));}catch{}}
 function hideRecent(){closePlace();}
-const placePanel=$("placePanel");let placeTarget="a";
-function closePlace(){placePanel.hidden=true;requestAnimationFrame(()=>map.invalidateSize());}
+const desktop=matchMedia("(min-width:761px)");const placePanel=$("placePanel");let placeTarget="a";
+function closePlace(){placePanel.hidden=!desktop.matches||!!data;requestAnimationFrame(()=>map.invalidateSize());}
 function choosePlace(value){$(placeTarget).value=value.trim();syncStars();closePlace();}
 function drawPlaceHistory(){const shortcuts=$("placeShortcuts");shortcuts.replaceChildren();const places=document.createElement("div");places.className="saved-places";shortcuts.append(places);for(const name of values()){const b=document.createElement("button");b.type="button";b.className="saved-place";const icon=document.createElement("span");icon.className="saved-place-icon";icon.textContent="★";const label=document.createElement("span");label.textContent=name;b.append(icon,label);b.onclick=()=>choosePlace(name);places.append(b);}const saved=document.createElement("button");saved.type="button";saved.className="saved-menu";saved.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/></svg><span>저장</span>';saved.onclick=()=>openFavorites();shortcuts.append(saved);const panel=$("placeHistory");panel.replaceChildren();const head=document.createElement("div");head.className="recent-head";head.textContent="최근 검색";const clear=document.createElement("button");clear.type="button";clear.textContent="전체 삭제";clear.onclick=()=>{try{sessionStorage.removeItem(recentKey);}catch{}drawPlaceHistory();};head.append(clear);panel.append(head);for(const name of recentValues()){const row=document.createElement("div");row.className="history-row";const b=document.createElement("button");b.type="button";b.className="recent-item";b.textContent=name;b.onclick=()=>choosePlace(name);const del=document.createElement("button");del.type="button";del.textContent="×";del.setAttribute("aria-label",name+" 삭제");del.onclick=()=>{try{sessionStorage.setItem(recentKey,JSON.stringify(recentValues().filter(x=>x!==name)));}catch{}drawPlaceHistory();};row.append(b,del);panel.append(row);}}
 for(const target of ["a","b"]){const el=$(target);const expand=()=>{placeTarget=target;placePanel.hidden=false;drawPlaceHistory();requestAnimationFrame(()=>map.invalidateSize());};el.addEventListener("focus",expand);el.addEventListener("click",expand);el.addEventListener("keydown",e=>{if(e.key==="Escape"){closePlace();el.blur();}if(e.key==="Enter"&&!e.isComposing){e.preventDefault();closePlace();el.blur();if($("a").value.trim()&&$("b").value.trim())search(true);else $(target==="a"?"b":"a").focus();}});}
 document.addEventListener("pointerdown",e=>{if(!e.target.closest(".bar")&&!e.target.closest("#favoriteDialog")&&!favoriteDialog.open)closePlace();});
+
+function desktopLayout(){if(desktop.matches&&!data){placePanel.hidden=false;drawPlaceHistory();}else if(!desktop.matches)placePanel.hidden=true;requestAnimationFrame(()=>map.invalidateSize());}desktop.addEventListener("change",desktopLayout);desktopLayout();$("resetRoute").onclick=()=>{data=null;layer.clearLayers();$("a").value="";$("b").value="";$("details").hidden=true;$("routes").textContent="출발지와 목적지를 입력하고 검색해 주세요.";document.querySelector(".wrap").classList.remove("searched","editing");$("searchSummary").hidden=true;say("");syncStars();$("a").focus();};

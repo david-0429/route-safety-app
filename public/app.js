@@ -1,9 +1,6 @@
 var $ = function (id) { return document.getElementById(id); };
 var map = L.map("map",{zoomControl:false}).setView([37.4, 127.1], 10);
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 19,
-  attribution: "© OpenStreetMap contributors | 경로: OSRM"
-}).addTo(map);
+
 var layer = L.layerGroup().addTo(map), data = null, sel = 0;
 
 const routeColors=["#2879ef","#8763ce","#b7791f","#087e83"];
@@ -33,7 +30,7 @@ function openHazard(h){
 document.getElementById('closeHazard').onclick=()=>detailDialog.close();
 detailDialog.addEventListener('click',e=>{if(e.target===detailDialog){const r=detailDialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)detailDialog.close();}});
 
-var active=new Set(Object.keys(kinds)), markers=new Map(), demo=true;
+var active=new Set(Object.keys(kinds)), markers=new Map(), demo=false;
 function visibleHazards(){return (data.routes[sel].hazards||[]).filter(h=>active.has(kinds[h.kind]?h.kind:'other'));}
 function renderEvents(){
  var filters=$('filters');filters.replaceChildren();
@@ -89,7 +86,7 @@ function renderTraffic(){
   const b=document.createElement('button');b.style.flex=String(seg.distanceM||1);b.style.background=colors[seg.state]||'#64748b';b.title=names[seg.state]||'미확인';b.setAttribute('aria-label',b.title+' 구간 보기');b.onclick=focus;strip.append(b);
   const row=document.createElement('div');row.className='segment';
   const label=document.createElement('span');label.textContent=(names[seg.state]||'미확인')+' · '+(seg.distanceM/1000).toFixed(1)+' km';
-  const speed=document.createElement('button');speed.textContent=Math.round(seg.speedKmh)+' km/h';speed.onclick=focus;row.append(label,speed);box.append(row);
+  const speed=document.createElement('button');speed.textContent=Number.isFinite(seg.speedKmh)?Math.round(seg.speedKmh)+' km/h':'속도 미확인';speed.onclick=focus;row.append(label,speed);box.append(row);
  });
  const note=document.createElement('small');note.textContent=data.mock?'가상 속도 및 정체 정보':'수신된 교통정보';box.append(note);
 }
@@ -98,7 +95,7 @@ function renderList() {
   var box = $("routes"); box.textContent = "";
   var base = data.routes[0];
   var coverage = data.routes[sel].safety?.coverage || {};
-  $("trafficState").textContent = coverage.traffic === "not_verified" ? "수신 미확인" : "경로 데이터 미확인";
+  $("trafficState").textContent = coverage.traffic === "kakao" ? "카카오 교통정보" : "수신 미확인";
   $("weatherState").textContent = "경로 매칭 대기";
   $("iceState").textContent = "미연동";
   if(data.mock){["trafficState","weatherState","iceState"].forEach(id=>$(id).textContent="가상 데이터");}
@@ -113,7 +110,7 @@ function renderList() {
     var t = document.createElement("b"); t.textContent = fmtTime(r.trafficDurationS??r.durationS);t.prepend(routeBadge(i));b.style.borderLeft="4px solid "+routeColor(i);
     var s = document.createElement("small");
     var diff = i===0?(data.mock?"가상 교통 기준 최단 후보":"기본 경로"):"대체 경로 "+i;
-    s.textContent = (r.distanceM / 1000).toFixed(1) + " km · " + diff + (data.mock?" · 가상 교통 반영":" · 정체 미반영");
+    s.textContent = (r.distanceM / 1000).toFixed(1) + " km · " + diff + (data.mock?" · 가상 교통 반영":" · 실제 교통 반영");
     b.appendChild(t); b.appendChild(s);
     if(data.mock){const tags=document.createElement("div");tags.className="route-tags";const labels=[];if(i===data.recommendations?.fastestIndex)labels.push("최단 시간 후보");if(i===data.recommendations?.lowerRiskIndex)labels.push("낮은 위험 후보");if(Number.isFinite(r.safety?.score))labels.push("예시 "+r.safety.score+"점");labels.forEach(v=>{const tag=document.createElement("span");tag.textContent=v;tags.append(tag);});b.append(tags);}
     b.onclick = function () { resetDriveAlerts(); sel = i; draw(); renderList(); };

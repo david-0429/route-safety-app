@@ -76,3 +76,27 @@ dialog{border:0;border-radius:20px;padding:24px;width:min(480px,calc(100% - 32px
 
 /* Legacy briefing is redundant with the route comparison cards. */
 #categorySafety > .soon { display: none !important; }
+
+/* Keep compact numeric labels intact without preventing prose wrapping. */
+.visual-ring strong{width:81%;height:81%;min-width:0;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:clamp(18px,5vw,30px)}
+.traffic-donut strong{font-size:13px;letter-spacing:-.35px;white-space:nowrap}
+.visual-hero>.visual-legend{flex:1;min-width:0}
+.visual-legend>div{min-width:0}
+.visual-legend b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.demo-tabs button{white-space:nowrap;font-size:13px}
+@media(max-width:600px){
+ #categoryPage .analysis-extra{padding:12px}
+ .visual-hero{gap:10px}
+ .visual-hero>.visual-legend{grid-template-columns:1fr;gap:6px}
+ .visual-value{font-size:clamp(13px,3.8vw,17px);word-break:keep-all;overflow-wrap:normal}
+ .visual-label{word-break:keep-all}
+ .visual-tile{padding:9px;word-break:keep-all;overflow-wrap:break-word}
+ .comparison-cards .visual-value,.comparison-cards>div>small{white-space:nowrap;font-size:clamp(10px,3vw,14px)}
+ .comparison-cards .visual-ring strong{font-size:clamp(16px,5vw,25px)}
+ .route-picker button small{display:block;font-size:11px;word-break:keep-all}
+ .demo-tabs button{font-size:12px}
+}
+@media(max-width:360px){
+ .comparison-cards{grid-template-columns:1fr !important}
+ .comparison-cards>div{padding:12px !important}
+}

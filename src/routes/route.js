@@ -1,3 +1,4 @@
+import { inventory } from '../services/winter-inventory.js';
 import { Router } from 'express';
 import { config } from '../config.js';
 import { HttpError } from '../lib/errors.js';
@@ -11,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { environment } from '../services/environment.js';
 import { summarizeRoutes } from '../services/ai-summary.js';
 const router = Router();
+router.get('/winter-inventory', (_req,res)=>res.json(inventory()));
 const aiInputs=new Map();
 router.get('/ai-summary/:id',async(req,res)=>{const entry=aiInputs.get(req.params.id);if(!entry||Date.now()>entry.expires)return res.json({status:'unavailable'});res.set('Cache-Control','no-store').json(await summarizeRoutes(entry.routes));});
 const cache = new Map(); // key -> { expires, value }

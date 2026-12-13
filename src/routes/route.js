@@ -40,9 +40,10 @@ router.get('/route', async (req, res, next) => {
     if (!from || !to) throw new HttpError(400, 'from, to 값을 모두 입력해 주세요');
 
     const demo = config.useMock;
+    const temporary = demo || process.env.USE_TEMP_RISK_DATA !== 'false';
     const hour = Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Seoul",hour:"2-digit",hourCycle:"h23"}).format(new Date()));
     const scenario = (hour>=7&&hour<10)||(hour>=17&&hour<20)?"rush":hour<6||hour>=23?"clear":"normal";
-    const key = JSON.stringify([from,to,demo,scenario]);
+    const key = JSON.stringify([from,to,demo,temporary,scenario]);
     const hit = cache.get(key);
     if (hit && hit.expires > Date.now()) return res.json(hit.value);
 
@@ -61,14 +62,15 @@ router.get('/route', async (req, res, next) => {
       weather: 'not_mapped',
       ice: 'not_integrated'
     };
-    const hazards = demo ? sampleHazards(routes) : [];
+    const hazards = temporary ? routes.flatMap((r,i)=>sampleHazards([r]).map(h=>({...h,id:i+'-'+h.id}))) : [];
     if (demo) warnings.push('가상 교통 및 위험 정보입니다. 실제 운전에 사용하지 마세요.');
+    else if(temporary)warnings.push('지도·경로·교통은 실제 데이터, 도로·기상·위험·CCTV 및 안전점수는 임시 예시입니다. 실제 운전 판단에 사용하지 마세요.');
     else warnings.push('경로별 위험 정보가 아직 확보되지 않아 안전점수를 산정하지 않아요.');
-    const enrichedRoutes = routes.map(route => assess(route,hazards,demo?{traffic:'sample',weather:'sample',ice:'sample'}:coverage,{mock:demo}));
-    enrichedRoutes.forEach((r,i)=>{r.environment=environment(r,i,demo);});
+    const enrichedRoutes = routes.map(route => assess(route,hazards,temporary?{traffic:demo?'sample':'kakao',weather:'sample',ice:'sample'}:coverage,{mock:temporary}));
+    enrichedRoutes.forEach((r,i)=>{if(!demo){r.delayS=null;r.adjustedDurationS=null;}r.environment=environment(r,i,demo,temporary);});
     const fastestIndex = enrichedRoutes.length ? 0 : null;
     const lowerRiskIndex = demo && enrichedRoutes.length ? enrichedRoutes.reduce((best,r,i)=>r.safety.score>enrichedRoutes[best].safety.score?i:best,0) : null;
-    const result = { recommendations:{fastestIndex,lowerRiskIndex}, from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, geometrySource: config.useMock ? "sample" : "kakao", trafficSource: demo ? "sample" : "kakao" };
+    const result = { recommendations:{fastestIndex,lowerRiskIndex}, from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, temporaryRisk:temporary, geometrySource: config.useMock ? "sample" : "kakao", trafficSource: demo ? "sample" : "kakao" };
     {result.aiId=randomUUID();if(aiInputs.size>=256)aiInputs.delete(aiInputs.keys().next().value);aiInputs.set(result.aiId,{routes:enrichedRoutes,expires:Date.now()+Math.max(config.routeCacheTtlMs,600000)});}
     if (cache.size >= 256) cache.delete(cache.keys().next().value);
     cache.set(key, { expires: Date.now() + config.routeCacheTtlMs, value: result });

@@ -9,6 +9,30 @@ import { diagnoseGyeonggi } from './services/gyeonggi.js';
 const app = express();
 let diagnosticCache;
 let pending;
+
+async function diagnoseAdditional(){
+ const kakao=process.env.KAKAO_REST_API_KEY, weatherKey=process.env.DATA_GO_KR_SERVICE_KEY;
+ async function probe(url,options,parse){
+  try{const r=await fetch(url,{...options,signal:AbortSignal.timeout(12000),redirect:'error'});
+   if(!r.ok)return {status:[401,403].includes(r.status)?'auth_error':r.status===429?'rate_limited':'http_error',httpStatus:r.status};
+   return {httpStatus:r.status,...parse(await r.json())};
+  }catch{return {status:'unavailable'};}
+ }
+ const headers={Authorization:'KakaoAK '+kakao};
+ const now=new Date(Date.now()+9*3600000-20*60000);
+ let hour=[2,5,8,11,14,17,20,23].filter(h=>h<=now.getUTCHours()).pop();
+ if(hour===undefined){now.setUTCDate(now.getUTCDate()-1);hour=23;}
+ const baseDate=now.toISOString().slice(0,10).replaceAll('-','');
+ const forecast=new URL('https://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getVilageFcst');
+ forecast.search=new URLSearchParams({serviceKey:weatherKey||'',pageNo:'1',numOfRows:'1000',dataType:'JSON',base_date:baseDate,base_time:String(hour).padStart(2,'0')+'00',nx:'60',ny:'127'});
+ const [kakaoLocal,kakaoDirections,forecastWeather]=await Promise.all([
+ kakao?probe('https://dapi.kakao.com/v2/local/search/keyword.json?query='+encodeURIComponent('서울역'),{headers},d=>({status:d.documents?.some(x=>Number.isFinite(Number(x.x))&&Number.isFinite(Number(x.y)))?'ok':'no_data',itemCount:d.documents?.length??0})): {status:'not_configured'},
+ kakao?probe('https://apis-navi.kakaomobility.com/v1/directions?origin=126.9707,37.5547&destination=126.9780,37.5665',{headers},d=>({status:d.routes?.some(x=>x.result_code===0&&x.summary?.distance>0&&x.summary?.duration>0)?'ok':'api_error',resultCode:d.routes?.[0]?.result_code??null})): {status:'not_configured'},
+ weatherKey?probe(forecast,{},d=>{const code=String(d.response?.header?.resultCode??'');const items=d.response?.body?.items?.item;const categories=Array.isArray(items)?[...new Set(items.map(x=>x.category))]:[];const required=['TMP','POP','SNO','WSD','REH','SKY'];return {status:code==='00'&&required.every(x=>categories.includes(x))?'ok':code==='00'?'partial':'api_error',apiCode:code,itemCount:Array.isArray(items)?items.length:0,categories,missing:required.filter(x=>!categories.includes(x)),baseDate,baseTime:String(hour).padStart(2,'0')+'00'};}):{status:'not_configured'}
+ ]);
+ return {kakaoLocal,kakaoDirections,forecastWeather,kakaoMap:{status:process.env.KAKAO_JS_KEY?'key_configured_browser_test_required':'not_configured'}};
+}
+
 async function diagnose() {
   const key = process.env.ITS_API_KEY;
   const its = async () => {
@@ -27,8 +51,8 @@ async function diagnose() {
       return {status:'unavailable',code,elapsedMs:Date.now()-start};
     }
   };
-  const [traffic,weather,gyeonggi] = await Promise.all([its(),getWeatherByCctv('0500C00001'),diagnoseGyeonggi()]);
-  return {traffic,gyeonggi,weather:{status:weather.status,itemCount:weather.items.length},checkedAt:new Date().toISOString()};
+  const [traffic,weather,gyeonggi,additional] = await Promise.all([its(),getWeatherByCctv('0500C00001'),diagnoseGyeonggi(),diagnoseAdditional()]);
+  return {...additional,traffic,gyeonggi,weather:{status:weather.status,itemCount:weather.items.length},checkedAt:new Date().toISOString()};
 }
 app.get('/api/diagnostics', async (_req,res) => {
   if (config.useMock) return res.json({mock:true,status:'disabled_in_mock'});

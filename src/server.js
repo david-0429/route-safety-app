@@ -66,6 +66,40 @@ app.get('/kakao-map-test',(_req,res)=>{
  if(!/^[a-fA-F0-9]{32}$/.test(key))return res.status(503).send('JavaScript key missing or invalid format');
  res.set('Cache-Control','no-store').type('html').send('<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kakao map test</title><h1>카카오맵 SDK 테스트</h1><p id="status">SDK 로딩 중</p><div id="map" style="height:65vh;width:100%"></div><script>function failed(){document.getElementById("status").textContent="SDK 로딩 실패: 키 및 도메인 설정 확인";}function ready(){try{kakao.maps.load(function(){try{const p=new kakao.maps.LatLng(37.5547,126.9707);const m=new kakao.maps.Map(document.getElementById("map"),{center:p,level:4});new kakao.maps.Marker({map:m,position:p});new kakao.maps.Polyline({map:m,path:[p,new kakao.maps.LatLng(37.557,126.974)],strokeWeight:5,strokeColor:"#2879ef"});document.getElementById("status").textContent="SDK 초기화 성공 — 지도 타일, 마커, 파란 선이 보이는지 확인하세요.";}catch(e){failed();}});}catch(e){failed();}}setTimeout(function(){if(document.getElementById("status").textContent==="SDK 로딩 중")failed();},15000);</script><script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey='+key+'&amp;autoload=false" onload="ready()" onerror="failed()"></script></html>');
 });
+
+let alternativeCache, alternativePending;
+app.get('/api/kakao-route-test',async(_req,res)=>{
+ const key=process.env.KAKAO_REST_API_KEY;
+ if(!key)return res.json({status:'not_configured'});
+ if(alternativeCache&&Date.now()-alternativeCache.time<300000)return res.json(alternativeCache.value);
+ if(!alternativePending)alternativePending=(async()=>{
+ const pairs=[['서울역 → 강남역','126.9707,37.5547','127.0276,37.4979'],['수원역 → 판교역','127.0000,37.2658','127.1112,37.3947'],['김포시청 → 일산역','126.7156,37.6153','126.7700,37.6821']];
+ const results=[];
+ for(const [name,origin,destination] of pairs){
+ const options=[];
+ for(const priority of ['RECOMMEND','TIME','DISTANCE']){
+ try{
+ const url=new URL('https://apis-navi.kakaomobility.com/v1/directions');
+ url.search=new URLSearchParams({origin,destination,priority,alternatives:'true'});
+ const r=await fetch(url,{headers:{Authorization:'KakaoAK '+key},signal:AbortSignal.timeout(8000),redirect:'error'});
+ if(!r.ok){options.push({priority,httpStatus:r.status});continue;}
+ const d=await r.json();
+ const routes=(d.routes||[]).filter(x=>x.result_code===0&&x.summary?.distance>0&&x.summary?.duration>0).map(x=>{
+ const roads=(x.sections||[]).flatMap(s=>s.roads||[]);
+ const vertices=roads.flatMap(r=>r.vertexes||[]);
+ return {distanceM:x.summary.distance,durationS:x.summary.duration,roadCount:roads.length,geometryCount:roads.filter(r=>r.vertexes?.length>=4).length,speedCount:roads.filter(r=>Number.isFinite(r.traffic_speed)).length,trafficStateCount:roads.filter(r=>Number.isFinite(r.traffic_state)).length,signature:JSON.stringify(vertices)};
+ });
+ options.push({priority,httpStatus:r.status,resultCode:d.routes?.[0]?.result_code??null,routes});
+ }catch{options.push({priority,status:'unavailable'});}
+ }
+ const unique=new Set(options.flatMap(o=>(o.routes||[]).filter(r=>r.signature!=='[]').map(r=>r.signature)));
+ results.push({name,uniqueGeometryCount:unique.size,options:options.map(o=>({...o,routes:o.routes?.map(({signature,...r})=>r)}))});
+ }
+ const value={results,checkedAt:new Date().toISOString()};alternativeCache={time:Date.now(),value};return value;
+ })().finally(()=>{alternativePending=null;});
+ res.json(await alternativePending);
+});
+
 app.get('/api/auth-config', (_req,res)=>{const url=process.env.SUPABASE_URL||'',key=process.env.SUPABASE_PUBLISHABLE_KEY||'';res.set('Cache-Control','no-store').json(/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url)&&key.startsWith('sb_publishable_')?{url,key}:{url:null,key:null});});
 app.get('/api/health', (_req, res) => res.json({ ok: true, mock: config.useMock }));
 app.use('/api', routeRouter);

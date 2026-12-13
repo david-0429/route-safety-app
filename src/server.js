@@ -100,6 +100,7 @@ app.get('/api/kakao-route-test',async(_req,res)=>{
  res.json(await alternativePending);
 });
 
+app.get('/api/map-config',(_req,res)=>res.set('Cache-Control','no-store').json({key:process.env.KAKAO_JS_KEY||null}));
 app.get('/api/auth-config', (_req,res)=>{const url=process.env.SUPABASE_URL||'',key=process.env.SUPABASE_PUBLISHABLE_KEY||'';res.set('Cache-Control','no-store').json(/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url)&&key.startsWith('sb_publishable_')?{url,key}:{url:null,key:null});});
 app.get('/api/health', (_req, res) => res.json({ ok: true, mock: config.useMock }));
 app.use('/api', routeRouter);
@@ -112,5 +113,5 @@ app.use((err, _req, res, _next) => {
 });
 
 app.listen(config.port, () => {
-  console.log(`서버 실행: http://localhost:${config.port} (${config.useMock ? '샘플 모드' : '실제 OSRM/Nominatim 모드'})`);
+  console.log(`서버 실행: http://localhost:${config.port} (${config.useMock ? '샘플 모드' : '실제 카카오 모드'})`);
 });

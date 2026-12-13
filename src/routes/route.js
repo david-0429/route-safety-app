@@ -7,7 +7,11 @@ import { mockGeocode, mockRoutes } from '../services/mock.js';
 
 import { assess, sampleHazards } from '../services/safety.js';
 import {simulateTraffic} from '../services/traffic-demo.js';
+import { randomUUID } from 'node:crypto';
+import { summarizeRoutes } from '../services/ai-summary.js';
 const router = Router();
+const aiInputs=new Map();
+router.get('/ai-summary/:id',async(req,res)=>{const entry=aiInputs.get(req.params.id);if(!entry||Date.now()>entry.expires)return res.json({status:'unavailable'});res.set('Cache-Control','no-store').json(await summarizeRoutes(entry.routes));});
 const cache = new Map(); // key -> { expires, value }
 
 const geocode = (q) => (config.useMock ? mockGeocode(q) : realGeocode(q));
@@ -63,6 +67,7 @@ router.get('/route', async (req, res, next) => {
     const fastestIndex = enrichedRoutes.length ? 0 : null;
     const lowerRiskIndex = demo && enrichedRoutes.length ? enrichedRoutes.reduce((best,r,i)=>r.safety.score>enrichedRoutes[best].safety.score?i:best,0) : null;
     const result = { recommendations:{fastestIndex,lowerRiskIndex}, from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, geometrySource: config.useMock ? "sample" : "osrm", trafficSource: demo ? "sample" : "unavailable" };
+    if(demo){result.aiId=randomUUID();if(aiInputs.size>=256)aiInputs.delete(aiInputs.keys().next().value);aiInputs.set(result.aiId,{routes:enrichedRoutes,expires:Date.now()+Math.max(config.routeCacheTtlMs,600000)});}
     if (cache.size >= 256) cache.delete(cache.keys().next().value);
     cache.set(key, { expires: Date.now() + config.routeCacheTtlMs, value: result });
     res.json(result);

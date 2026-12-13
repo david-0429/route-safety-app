@@ -55,7 +55,9 @@ function draw(fit=true) {
   const choose=i=>{if(sel===i)return;resetDriveAlerts();sel=i;draw(false);renderList();};
   order.forEach(i=>{
     const r=data.routes[i],selected=i===sel;
-    const line=L.polyline(points(r.path),{color:selected?"#7e8995":"#707b89",weight:8,opacity:selected?1:.88,zIndex:selected?10:1}).addTo(layer);
+    const routePoints=points(r.path);
+    if(!selected)L.polyline(routePoints,{color:"#ffffff",weight:10,opacity:.85,zIndex:0}).addTo(layer);
+    const line=L.polyline(routePoints,{color:selected?"#7e8995":"#78838e",weight:8,opacity:1,zIndex:selected?10:1}).addTo(layer);
     line.on("click",()=>choose(i));
     if(selected){
       const runs=[];

@@ -42,12 +42,12 @@ router.get('/route', async (req, res, next) => {
     if (!from || !to) throw new HttpError(400, 'from, to 값을 모두 입력해 주세요');
 
     const demo = config.useMock;
-    const temporary = demo || process.env.USE_TEMP_RISK_DATA !== 'false';
+    const temporary = demo;
     const hour = Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Seoul",hour:"2-digit",hourCycle:"h23"}).format(new Date()));
     const scenario = (hour>=7&&hour<10)||(hour>=17&&hour<20)?"rush":hour<6||hour>=23?"clear":"normal";
     const key = JSON.stringify([from,to,demo,temporary,scenario]);
     const hit = cache.get(key);
-    if (hit && hit.expires > Date.now()) return res.json(hit.value);
+    if (demo && hit && hit.expires > Date.now()) return res.json(hit.value);
 
     const a = await geocode(String(from));
     const b = await geocode(String(to));
@@ -76,7 +76,7 @@ router.get('/route', async (req, res, next) => {
     {result.aiId=randomUUID();if(aiInputs.size>=256)aiInputs.delete(aiInputs.keys().next().value);aiInputs.set(result.aiId,{routes:enrichedRoutes,expires:Date.now()+Math.max(config.routeCacheTtlMs,600000)});}
     if (cache.size >= 256) cache.delete(cache.keys().next().value);
     cache.set(key, { expires: Date.now() + config.routeCacheTtlMs, value: result });
-    res.json(result);
+    res.set('Cache-Control','no-store').json(result);
   } catch (err) {
     next(err);
   }

@@ -50,12 +50,12 @@ function renderEvents(){
 function draw(fit=true) {
   layer.clearLayers(); markers.clear();
   var order = data.routes.map(function (_, i) { return i; }).filter(function (i) { return i !== sel; }).concat(sel);
-  const trafficColors={free:"#16a34a",slow:"#e9a323",heavy:"#dc2626",unknown:"#87929e"};
+  const trafficColors={free:"#00b653",slow:"#ff9e00",heavy:"#e83b35",unknown:"#7e8995"};
   const points=p=>p.filter((v,j,a)=>j===0||v[0]!==a[j-1][0]||v[1]!==a[j-1][1]).map(v=>[v[1],v[0]]);
   const choose=i=>{if(sel===i)return;resetDriveAlerts();sel=i;draw(false);renderList();};
   order.forEach(i=>{
     const r=data.routes[i],selected=i===sel;
-    const line=L.polyline(points(r.path),{color:selected?"#87929e":"#84909e",weight:8,opacity:selected?1:.65}).addTo(layer);
+    const line=L.polyline(points(r.path),{color:selected?"#7e8995":"#707b89",weight:8,opacity:selected?1:.88,zIndex:selected?10:1}).addTo(layer);
     line.on("click",()=>choose(i));
     if(selected){
       const runs=[];
@@ -66,10 +66,10 @@ function draw(fit=true) {
         if(last&&last.color===color&&last.path.at(-1)[0]===p[0][0]&&last.path.at(-1)[1]===p[0][1])last.path.push(...p.slice(1));
         else runs.push({color,path:p.slice()});
       }
-      for(const run of runs)L.polyline(points(run.path),{color:run.color,weight:8,opacity:1}).addTo(layer);
+      const groups=new Map();for(const run of runs){if(!groups.has(run.color))groups.set(run.color,[]);groups.get(run.color).push(points(run.path));}for(const [color,paths] of groups)L.polyline(paths,{color,weight:8,opacity:1,zIndex:20}).addTo(layer);L.routeArrows(points(r.path)).addTo(layer);
     }
     const mid=r.path[Math.floor(r.path.length/2)];
-    if(mid)L.marker([mid[1],mid[0]],{interactive:false,icon:L.divIcon({className:"",iconSize:[25,25],iconAnchor:[12,12],html:`<span style="display:block;background:${selected?"#2879ef":"#84909e"};color:white;border:2px solid white;border-radius:7px;text-align:center;font:bold 14px/21px sans-serif;box-shadow:0 1px 4px #0004">${String.fromCharCode(65+i)}</span>`})}).addTo(layer);
+    if(mid)L.marker([mid[1],mid[0]],{interactive:false,icon:L.divIcon({className:"",iconSize:[25,25],iconAnchor:[12,12],html:`<span style="display:block;background:${selected?"#2879ef":"#707b89"};color:white;border:2px solid white;border-radius:7px;text-align:center;font:bold 14px/21px sans-serif;box-shadow:0 1px 4px #0004">${String.fromCharCode(65+i)}</span>`})}).addTo(layer);
   });
 
   [[data.from, "A"], [data.to, "B"]].forEach(function (e) {

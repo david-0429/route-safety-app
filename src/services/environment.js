@@ -20,6 +20,6 @@ export function environment(route,index,mock){
   covered>0?100*(.65*(.45*traffic.slow+traffic.heavy)/covered+.35*delay):null,
   100*density(road.history.ice,.045),
   100*density(road.history.truck,.065)
- ].map(n=>n===null?null:round(n)):null;
- return {id:index,source:mock?"sample":"unavailable",distanceM:route.distanceM,baseDurationS:route.durationS,trafficDurationS:route.trafficDurationS??null,traffic,events,weather,road,profile,profileVersion:"demo-descriptors-v2",score:mock?route.safety?.score??null:null,scoreStatus:mock?"illustrative_unvalidated":"unavailable"};
+ ].map(n=>n===null?null:round(n)):[null,null,covered>0?round(100*(.45*traffic.slow+traffic.heavy)/covered):null,null,null];
+ return {id:index,source:mock?"sample":"live",distanceM:route.distanceM,baseDurationS:route.durationS,trafficDurationS:route.trafficDurationS??null,traffic,events,weather,road,profile,profileVersion:"demo-descriptors-v2",score:mock?route.safety?.score??null:null,scoreStatus:mock?"illustrative_unvalidated":"unavailable"};
 }

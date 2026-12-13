@@ -10,7 +10,7 @@ export function inventory(){
  if(cached)return cached;
  const result={};
  for(const kind of ['ice','snow']){
- try{const rows=parse(readFileSync(new URL('../../data/'+kind+'_clean.csv',import.meta.url),'utf8').replace(/^\uFEFF/,''));const header=rows.shift();if(header.join(',')!=='start_lon,start_lat,end_lon,end_lat,name,type,road_type')throw Error('schema');let count=0;for(const r of rows){if(r.length!==7||r.slice(0,4).some(x=>!x.trim()))continue;const [a,b,c,d]=r.slice(0,4).map(Number);if([a,c].every(x=>x>=124&&x<=132)&&[b,d].every(x=>x>=33&&x<=39))count++;}result[kind]={status:'ok',count,source:'행정안전부',observation:false};}catch{result[kind]={status:'unavailable',count:null};}
+ try{const rows=parse(readFileSync(new URL('../../data/'+kind+'_clean.csv',import.meta.url),'utf8').replace(/^\uFEFF/,''));const header=rows.shift();if(header.join(',')!=='start_lon,start_lat,end_lon,end_lat,name,type,road_type')throw Error('schema');let count=0;for(const r of rows){if(r.length!==7||r.slice(0,4).some(x=>!x.trim()))continue;const [a,b,c,d]=r.slice(0,4).map(Number);if([a,c].every(x=>x>=124&&x<=132)&&[b,d].every(x=>x>=33&&x<=39))count++;}result[kind]={status:'ok',count,source:'행정안전부',referenceDate:kind==='ice'?'2026-08-11':'2026-08-27',dataType:'static_vulnerability_inventory',observation:false};}catch{result[kind]={status:'unavailable',count:null};}
  }if(Object.values(result).every(x=>x.status==='ok'))cached=result;
  return result;
 }

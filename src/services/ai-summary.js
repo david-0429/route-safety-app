@@ -5,6 +5,7 @@ export async function summarizeRoutes(routes){
  const key=process.env.GEMINI_API_KEY;
  if(!key)return {status:"not_configured"};
  const input=routes.slice(0,5).map(r=>r.environment);
+ if(!input.length)return {status:"unavailable"};
  if(input.some(x=>!x||x.source!=="sample"))return {status:"unavailable"};
  const hash=JSON.stringify(input), now=Date.now();
  if(cache.has(hash)&&now-cache.get(hash).time<600000)return cache.get(hash).value;
@@ -15,7 +16,7 @@ export async function summarizeRoutes(routes){
  const task=(async()=>{try{
  const model=process.env.GEMINI_MODEL||"gemini-2.5-flash-lite";
  const res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{method:"POST",headers:{"x-goog-api-key":key,"Content-Type":"application/json"},signal:AbortSignal.timeout(20000),body:JSON.stringify({systemInstruction:{parts:[{text:"한국어로 가상 경로 환경 데이터만 분석. 거리 단위 m, 시간 단위 초, traffic 값은 m, profile 및 score는 검증되지 않은 시연 지표. 교통, 기상, 도로 유형, 과거 사고 이력, 돌발 정보를 함께 해석하되 과거 이력은 현재 사고가 아님. null은 미확인이고 0과 구별. 실제 안전 판단, 경로 추천, 사고 확률, 미제공 정보 추정 금지. 각 경로별 text는 다른 후보와 비교한 시간·정체 비중의 상대적 특징을 45자 이내로 설명. title은 복합 환경 분석의 핵심을 30자 이내로 표현. insight는 교통과 돌발 요소의 조합이 일반적인 운전 환경에 미칠 수 있는 영향을 조건부로 설명하고 관측 한계를 명시하는 2~3문장(180자 이내). 단순 수치 나열 금지. 예를 들어 정체와 가상 결빙 위험 표지가 함께 있으면 반복 감속과 정차가 늘어날 수 있다고 설명하되 실제 결빙은 확인되지 않았다고 명시. 제공된 가상 기온과 강설 등은 가상 조건으로만 해석하고 실제 노면 상태를 추정하지 말 것. 안전점수나 사고 확률을 새로 계산하지 말 것. JSON 객체 {summaries:[{id:0,text:...,title:...,insight:...}]}만 반환. 모든 id 포함."}]},contents:[{role:"user",parts:[{text:hash}]}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:2200,temperature:0.2}})});
- if(!res.ok)return {status:res.status===429?"limited":"unavailable"};
+ if(!res.ok)return {status:res.status===429?"limited":res.status===401||res.status===403?"auth_error":res.status===404?"model_error":res.status===400?"request_error":"unavailable"};
  const j=await res.json();const rows=JSON.parse((j.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||"").join("")).summaries;
  if(!Array.isArray(rows)||rows.length!==input.length)return {status:"unavailable"};
  const summaries=input.map(x=>{const v=rows.find(y=>y.id===x.id)?.text;return typeof v==="string"&&v.trim()&&v.length<=150?v.trim():null;});

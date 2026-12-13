@@ -51,12 +51,13 @@ function draw(fit=true) {
   layer.clearLayers(); markers.clear();
   var order = data.routes.map(function (_, i) { return i; }).filter(function (i) { return i !== sel; }).concat(sel);
   order.forEach(function (i) {
-    var on = i === sel;
-    var line = L.polyline(data.routes[i].path.map(function (p) { return [p[1], p[0]]; }), {
-      color: routeColor(i), weight: 7, opacity: 0.9, dashArray: null
-    }).addTo(layer);
+    const points=data.routes[i].path.filter((p,j,arr)=>j===0||p[0]!==arr[j-1][0]||p[1]!==arr[j-1][1]).map(p=>[p[1],p[0]]);
+    const outlines=["#174b9b","#50368b","#79500e","#07565a"];
+    const edge=L.polyline(points,{color:outlines[i%outlines.length],weight:9,opacity:1}).addTo(layer);
+    var line=L.polyline(points,{color:routeColor(i),weight:6,opacity:1}).addTo(layer);
+    edge.on("click",()=>{resetDriveAlerts();sel=i;draw(false);renderList();});
     const path=data.routes[i].path;const mid=path[Math.floor(path.length/2)];if(mid)L.marker([mid[1],mid[0]],{interactive:false,icon:L.divIcon({className:"",iconSize:[25,25],iconAnchor:[12,12],html:`<span style="display:block;background:${routeColor(i)};color:white;border:2px solid white;border-radius:7px;text-align:center;font:bold 14px/21px sans-serif;box-shadow:0 1px 4px #0004">${String.fromCharCode(65+i)}</span>`})}).addTo(layer);
-    line.on("click", function () { resetDriveAlerts(); sel = i; draw(); renderList(); });
+    line.on("click", function () { resetDriveAlerts(); sel = i; draw(false); renderList(); });
   });
 
   [[data.from, "A"], [data.to, "B"]].forEach(function (e) {

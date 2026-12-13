@@ -121,6 +121,8 @@ function renderList() {
   });
 }
 
+function aiLine(i){return data?.ai?.status==="ok"?data.ai.summaries[i]||"AI 총평 없음":data?.ai?.status==="loading"?"AI 분석 중…":"AI 총평 미제공";}
+async function loadAi(j){if(!j.aiId)return;j.ai={status:"loading"};try{const r=await fetch("/api/ai-summary/"+encodeURIComponent(j.aiId));j.ai=await r.json();}catch{j.ai={status:"unavailable"};}if(data===j)renderAnalysis();}
 async function search(record=false) {
   resetDriveAlerts();
   if ($("go").disabled) return;
@@ -132,7 +134,7 @@ async function search(record=false) {
     var j = await res.json();
     if (!res.ok) throw new Error(j.error || "오류가 발생했어요");
     if (!Array.isArray(j.routes) || !j.routes.length) throw new Error("검색된 경로가 없어요.");
-    if(record===true)rememberRecent(a,b); placePanel.hidden=true; setSheet(false); data = j; $("summaryText").textContent=j.from.name+" → "+j.to.name; $("searchSummary").hidden=false; document.querySelector(".wrap").classList.add("searched"); document.querySelector(".wrap").classList.remove("editing"); $("searchSummary").setAttribute("aria-expanded","false"); $("details").hidden=false; requestAnimationFrame(()=>{map.invalidateSize();if(data)draw();}); sel = 0; active=new Set(Object.keys(kinds)); draw(); renderList();
+    if(record===true)rememberRecent(a,b); placePanel.hidden=true; setSheet(false); data = j; if(j.aiId){j.ai={status:"loading"};loadAi(j);} $("summaryText").textContent=j.from.name+" → "+j.to.name; $("searchSummary").hidden=false; document.querySelector(".wrap").classList.add("searched"); document.querySelector(".wrap").classList.remove("editing"); $("searchSummary").setAttribute("aria-expanded","false"); $("details").hidden=false; requestAnimationFrame(()=>{map.invalidateSize();if(data)draw();}); sel = 0; active=new Set(Object.keys(kinds)); draw(); renderList();
     var notes = (j.warnings || []).slice();
     if (j.mock) notes.unshift("데모 모드 · 실제 운전 판단 금지");
     say(notes.join(" ") || j.from.name + " → " + j.to.name);
@@ -216,12 +218,12 @@ function renderAnalysis(){
  const routeLabel=i=>"경로 "+String.fromCharCode(65+i);
  const palette=routeColors;
  const demoProfile=i=>[[80,70,40,60,65],[35,30,45,25,20],[50,45,20,35,40]][i%3].slice();
- const examples=data.routes.map((x,i)=>({name:String.fromCharCode(65+i),score:Number.isFinite(x.safety?.score)?x.safety.score:null,time:fmtTime(x.trafficDurationS??x.durationS),dist:(x.distanceM/1000).toFixed(1),color:palette[i%palette.length],v:mock?demoProfile(i):null,summary:mock?"가상 지표 시연 · 실제 평가 아님":"환경 지표 미연동 · 검증된 평가 없음"}));
+ const examples=data.routes.map((x,i)=>({name:String.fromCharCode(65+i),score:Number.isFinite(x.safety?.score)?x.safety.score:null,time:fmtTime(x.trafficDurationS??x.durationS),dist:(x.distanceM/1000).toFixed(1),color:palette[i%palette.length],v:mock?demoProfile(i):null,summary:mock?aiLine(i):"환경 지표 미연동 · 검증된 평가 없음"}));
  const axes=["일반 사고 이력","기상 환경","교통 환경","결빙 사고 이력","화물차 사고 이력"],icons=["accident","weather","all","ice","accident"];
  if(mock){
  safety.append(node("p","visual-note","검색 경로 목록 · 교통, 점수 및 위험 프로파일은 가상 데이터"));
  const cards=node("div","visual-grid");cards.style.cssText="grid-template-columns:repeat("+Math.min(3,examples.length)+",minmax(0,1fr));gap:7px";
- for(const x of examples){const c=node("div","visual-tile");c.style.cssText="display:flex;flex-direction:column;align-items:center;text-align:center;gap:7px;padding:12px 4px;border:1px solid #e2e8f0;background:white;min-width:0";const g=node("div","visual-ring");g.style.cssText="width: min(100%,110px);height:auto;aspect-ratio:1;--progress:"+x.score+"%;--tone:"+x.color;g.append(node("strong","",String(x.score??"—")));const title=node("strong","","경로 "+x.name);title.style.color=x.color;title.textContent="";title.append(routeBadge(examples.indexOf(x)));c.append(title,g,node("strong","visual-value",x.time),node("small","",x.dist+" km"),node("small","",x.summary));cards.append(c);}safety.append(cards);
+ for(const x of examples){const c=node("div","visual-tile");c.style.cssText="display:flex;flex-direction:column;align-items:center;text-align:center;gap:7px;padding:12px 4px;border:1px solid #e2e8f0;background:white;min-width:0";const g=node("div","visual-ring");g.style.cssText="width: min(100%,110px);height:auto;aspect-ratio:1;--progress:"+x.score+"%;--tone:"+x.color;g.append(node("strong","",String(x.score??"—")));const title=node("strong","","경로 "+x.name);title.style.color=x.color;title.textContent="";title.append(routeBadge(examples.indexOf(x)));c.append(title,g,node("strong","visual-value",x.time),node("small","",x.dist+" km"),node("small","","AI · "+x.summary));cards.append(c);}safety.append(cards);
  safety.append(node("p","visual-note","점수는 임의의 UI 예시이며 위험 지표로부터 산출되지 않았습니다."),node("h3","","경로별 위험 프로파일"));
  const ns="http://www.w3.org/2000/svg",tabs=node("div","visual-grid"),chart=node("div","");
  tabs.style.cssText="grid-template-columns:repeat("+Math.min(4,examples.length+1)+",minmax(0,1fr));gap:6px";chart.style.cssText="max-width:440px;margin:10px auto";
@@ -252,6 +254,6 @@ function renderAnalysis(){
  flow.append(node("h3","","경로별 교통 흐름"));const ordered=node("div","visual-bar");for(const z of valid){const b=node("span","");b.style.flex=String(z.distanceM);b.style.background=colors[z.state]||colors.unknown;ordered.append(b);}if(total>covered){const b=node("span","");b.style.flex=String(total-covered);b.style.background=colors.unknown;ordered.append(b);}flow.append(ordered,node("p","visual-note","출발 0 km → 도착 "+km(r.distanceM)));
  const donut=node("div","visual-ring");let offset=0;const stops=[];for(const k of Object.keys(colors)){const p=total?amounts[k]/total*100:0;if(p>0){stops.push(colors[k]+" "+offset+"% "+(offset+p)+"%");offset+=p;}}donut.style.cssText="width:88px;height:88px;flex:0 0 88px;background:"+(stops.length?"conic-gradient("+stops.join(",")+")":"#e2e8f0");donut.append(node("strong","",km(r.distanceM)));const pair=node("div","visual-hero");pair.append(donut,legend.cloneNode(true));flow.append(pair);risk.append(flow);flow.hidden=true;
  const routePicker=node("div","visual-grid");routePicker.style.cssText="grid-template-columns:repeat(auto-fit,minmax(85px,1fr));gap:8px;margin:12px 0";
- data.routes.forEach((x,i)=>{const b=node("button","");b.type="button";b.style.cssText="border:1px solid "+(i===sel?"#2879ef":"#dbe3ed")+";background:"+(i===sel?"#edf4ff":"white")+";color:#334155;border-radius:10px;min-height:60px;padding:8px";b.setAttribute("aria-pressed",String(i===sel));const label=node("strong","","경로 "+String.fromCharCode(65+i));label.style.display="block";label.textContent="";label.append(routeBadge(i));b.style.borderColor=i===sel?routeColor(i):"#dbe3ed";b.append(label,node("small","",fmtTime(x.trafficDurationS??x.durationS)+" · "+km(x.distanceM)));b.onclick=()=>{sel=i;draw();renderList();};routePicker.append(b);});risk.insertBefore(routePicker,tabs);
+ data.routes.forEach((x,i)=>{const b=node("button","");b.type="button";b.style.cssText="border:1px solid "+(i===sel?"#2879ef":"#dbe3ed")+";background:"+(i===sel?"#edf4ff":"white")+";color:#334155;border-radius:10px;min-height:60px;padding:8px";b.setAttribute("aria-pressed",String(i===sel));const label=node("strong","","경로 "+String.fromCharCode(65+i));label.style.display="block";label.textContent="";label.append(routeBadge(i));b.style.borderColor=i===sel?routeColor(i):"#dbe3ed";b.append(label,node("small","",fmtTime(x.trafficDurationS??x.durationS)+" · "+km(x.distanceM)));b.onclick=()=>{sel=i;draw();renderList();};routePicker.append(b);});risk.insertBefore(routePicker,tabs);if(mock){const ai=node("div","visual-tile");ai.style.cssText="display:block;border-left:3px solid #8763ce;margin:8px 0;padding:12px";ai.append(node("strong","","✦ AI 한 줄 총평 · 가상 데이터"),node("p","",aiLine(sel)));risk.insertBefore(ai,tabs);}
 
 }

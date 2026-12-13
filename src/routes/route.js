@@ -69,7 +69,7 @@ router.get('/route', async (req, res, next) => {
     const fastestIndex = enrichedRoutes.length ? 0 : null;
     const lowerRiskIndex = demo && enrichedRoutes.length ? enrichedRoutes.reduce((best,r,i)=>r.safety.score>enrichedRoutes[best].safety.score?i:best,0) : null;
     const result = { recommendations:{fastestIndex,lowerRiskIndex}, from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, geometrySource: config.useMock ? "sample" : "kakao", trafficSource: demo ? "sample" : "kakao" };
-    if(demo){result.aiId=randomUUID();if(aiInputs.size>=256)aiInputs.delete(aiInputs.keys().next().value);aiInputs.set(result.aiId,{routes:enrichedRoutes,expires:Date.now()+Math.max(config.routeCacheTtlMs,600000)});}
+    {result.aiId=randomUUID();if(aiInputs.size>=256)aiInputs.delete(aiInputs.keys().next().value);aiInputs.set(result.aiId,{routes:enrichedRoutes,expires:Date.now()+Math.max(config.routeCacheTtlMs,600000)});}
     if (cache.size >= 256) cache.delete(cache.keys().next().value);
     cache.set(key, { expires: Date.now() + config.routeCacheTtlMs, value: result });
     res.json(result);

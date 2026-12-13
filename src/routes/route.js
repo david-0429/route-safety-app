@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import { config } from '../config.js';
 import { HttpError } from '../lib/errors.js';
-import { geocode as realGeocode } from '../services/nominatim.js';
-import { getRoutes as realRoutes } from '../services/osrm.js';
+import { geocode as realGeocode } from '../services/kakao.js';
+import { getRoutes as realRoutes } from '../services/kakao.js';
 import { mockGeocode, mockRoutes } from '../services/mock.js';
 
 import { assess, sampleHazards } from '../services/safety.js';
@@ -39,7 +39,7 @@ router.get('/route', async (req, res, next) => {
     const { from, to } = req.query;
     if (!from || !to) throw new HttpError(400, 'from, to 값을 모두 입력해 주세요');
 
-    const demo = config.useMock || req.query.demo === "1";
+    const demo = config.useMock;
     const hour = Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Seoul",hour:"2-digit",hourCycle:"h23"}).format(new Date()));
     const scenario = (hour>=7&&hour<10)||(hour>=17&&hour<20)?"rush":hour<6||hour>=23?"clear":"normal";
     const key = JSON.stringify([from,to,demo,scenario]);
@@ -57,7 +57,7 @@ router.get('/route', async (req, res, next) => {
     }
     // Provider connectivity is not equivalent to route-level coverage.
     const coverage = {
-      traffic: 'not_verified',
+      traffic: 'kakao',
       weather: 'not_mapped',
       ice: 'not_integrated'
     };
@@ -68,7 +68,7 @@ router.get('/route', async (req, res, next) => {
     enrichedRoutes.forEach((r,i)=>{r.environment=environment(r,i,demo);});
     const fastestIndex = enrichedRoutes.length ? 0 : null;
     const lowerRiskIndex = demo && enrichedRoutes.length ? enrichedRoutes.reduce((best,r,i)=>r.safety.score>enrichedRoutes[best].safety.score?i:best,0) : null;
-    const result = { recommendations:{fastestIndex,lowerRiskIndex}, from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, geometrySource: config.useMock ? "sample" : "osrm", trafficSource: demo ? "sample" : "unavailable" };
+    const result = { recommendations:{fastestIndex,lowerRiskIndex}, from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, geometrySource: config.useMock ? "sample" : "kakao", trafficSource: demo ? "sample" : "kakao" };
     if(demo){result.aiId=randomUUID();if(aiInputs.size>=256)aiInputs.delete(aiInputs.keys().next().value);aiInputs.set(result.aiId,{routes:enrichedRoutes,expires:Date.now()+Math.max(config.routeCacheTtlMs,600000)});}
     if (cache.size >= 256) cache.delete(cache.keys().next().value);
     cache.set(key, { expires: Date.now() + config.routeCacheTtlMs, value: result });

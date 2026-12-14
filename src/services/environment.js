@@ -16,12 +16,16 @@ export function environment(route,index,mock,temporary=mock,forecast=null){
  const density=(count,scale)=>1-Math.exp(-count/(km*scale));
  const covered=traffic.free+traffic.slow+traffic.heavy;
  const delay=clamp(((route.trafficDurationS??route.durationS)-route.durationS)/Math.max(1,route.durationS));
- const profile=temporary?[
-  100*density(road.history.general,.12),
-  !mock?null:100*(.35*weather.precipitationProbability/100+.25*(1-Math.exp(-weather.snowCm/3))+.25*clamp(-weather.temperatureC/8)+.15*clamp(weather.windMs/15)),
-  covered>0?100*(mock?(.65*(.45*traffic.slow+traffic.heavy)/covered+.35*delay):(.45*traffic.slow+traffic.heavy)/covered):null,
-  100*density(road.history.ice,.045),
-  mock?100*density(road.history.truck,.065):truck?.status==='ok'&&Number.isFinite(truck.count)?round(100*(1-Math.exp(-truck.count/(km*0.08)))):null
- ].map(n=>n===null?null:round(n)):[null,null,covered>0?round(100*(.45*traffic.slow+traffic.heavy)/covered):null,null,null];
+ // Plot only factors backed by their own source. A missing axis remains null.
+ const weatherAxis=weather&&Number.isFinite(weather.precipitationProbability)&&Number.isFinite(weather.temperatureC)
+  ?round(100*clamp(.5*weather.precipitationProbability/100+.3*clamp(-weather.temperatureC/8)+.2*clamp(Number.isFinite(weather.windMs)?weather.windMs/15:0)))
+  :null;
+ const profile=[
+  mock?round(100*density(road.history.general,.12)):null,
+  mock?round(100*(.35*weather.precipitationProbability/100+.25*(1-Math.exp(-weather.snowCm/3))+.25*clamp(-weather.temperatureC/8)+.15*clamp(weather.windMs/15))):weatherAxis,
+  covered>0?round(100*(.45*traffic.slow+traffic.heavy)/covered):null,
+  mock?round(100*density(road.history.ice,.045)):null,
+  mock?round(100*density(road.history.truck,.065)):truck?.status==='ok'&&Number.isFinite(truck.count)?round(100*(1-Math.exp(-truck.count/(km*.08)))):null
+ ];
  return {id:index,source:mock?"sample":temporary?"mixed":"live",sources:{traffic:mock?"sample":"kakao",road:temporary?"sample":"unavailable",weather:mock?"sample":forecast?.status==="ok"?"kma_forecast":"unavailable",events:temporary?"sample":"unavailable",winter:mock?"sample":winter?.status==="ok"?"administrative_inventory":"unavailable",truck:mock?"sample":truck?.status==="ok"?"koroad_historical_hotspots":truck?.status||"unavailable"},distanceM:route.distanceM,baseDurationS:route.durationS,trafficDurationS:route.trafficDurationS??null,traffic,events,winter,truck,weather,road,profile,profileVersion:"truck-hotspot-density-v1",weatherStatus:mock?"sample":forecast?.status||"unavailable",score:temporary?route.safety?.score??null:null,scoreStatus:temporary?"illustrative_unvalidated":"unavailable"};
 }

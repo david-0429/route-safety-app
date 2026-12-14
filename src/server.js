@@ -100,6 +100,31 @@ app.get('/api/kakao-route-test',async(_req,res)=>{
  res.json(await alternativePending);
 });
 
+
+let vwCache,vwPending;
+app.get('/api/vworld-test',async(_req,res)=>{
+ const key=process.env.VWORLD_API_KEY;
+ if(!key)return res.json({status:'not_configured'});
+ if(vwCache&&Date.now()-vwCache.time<120000)return res.json(vwCache.value);
+ if(!vwPending)vwPending=(async()=>{
+ const tests=[['link',{attrFilter:'link_id:=:2090055300'}],['box',{geomFilter:'BOX(126.97,37.55,126.98,37.56)'}],['line',{geomFilter:'LINESTRING(126.97 37.55,126.98 37.56)',buffer:'50'}]];
+ const results=await Promise.all(tests.map(async ([name,extra])=>{
+ const start=Date.now();
+ try{
+ const url=new URL('https://api.vworld.kr/req/data');
+ url.search=new URLSearchParams({service:'data',version:'2.0',request:'GetFeature',data:'LT_L_MOCTLINK',key,format:'json',size:'3',page:'1',crs:'EPSG:4326',geometry:'true',attribute:'true',...(process.env.VWORLD_DOMAIN?{domain:process.env.VWORLD_DOMAIN}:{}),...extra});
+ const r=await fetch(url,{signal:AbortSignal.timeout(15000),redirect:'error'});
+ const d=await r.json().catch(()=>null),v=d?.response;
+ const rows=Array.isArray(v?.result?.featureCollection?.features)?v.result.featureCollection.features:[];
+ const code=String(v?.error?.code||'');
+ return {name,httpStatus:r.status,status:!r.ok?'http_error':v?.status==='OK'&&rows.length?'ok':v?.status==='NOT_FOUND'?'no_data':v?.status==='ERROR'?'api_error':'unexpected_response',apiCode:['INVALID_KEY','INCORRECT_KEY','UNAVAILABLE_KEY','OVER_REQUEST_LIMIT','PARAM_REQUIRED','INVALID_TYPE','INVALID_RANGE','SYSTEM_ERROR','UNKNOWN_ERROR'].includes(code)?code:null,itemCount:rows.length,fields:['link_id','road_name','max_spd','rd_rank_h','rd_type_h'].filter(k=>rows.some(x=>Object.hasOwn(x.properties||{},k))),geometryTypes:[...new Set(rows.map(x=>x.geometry?.type).filter(x=>['LineString','MultiLineString'].includes(x)))],elapsedMs:Date.now()-start};
+ }catch(e){const code=e?.cause?.code;return {name,status:'unavailable',code:['UND_ERR_CONNECT_TIMEOUT','UND_ERR_SOCKET','ENOTFOUND','EAI_AGAIN','ECONNREFUSED','ECONNRESET','ETIMEDOUT','CERT_HAS_EXPIRED','UNABLE_TO_VERIFY_LEAF_SIGNATURE'].includes(code)?code:e?.name==='TimeoutError'?'REQUEST_TIMEOUT':'OTHER',elapsedMs:Date.now()-start};}
+ }));
+ const value={results,checkedAt:new Date().toISOString()};vwCache={time:Date.now(),value};return value;
+ })().finally(()=>{vwPending=null;});
+ res.json(await vwPending);
+});
+
 app.get('/api/map-config',(_req,res)=>res.set('Cache-Control','no-store').json({key:process.env.KAKAO_JS_KEY||null}));
 app.get('/api/auth-config', (_req,res)=>{const url=process.env.SUPABASE_URL||'',key=process.env.SUPABASE_PUBLISHABLE_KEY||'';res.set('Cache-Control','no-store').json(/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url)&&key.startsWith('sb_publishable_')?{url,key}:{url:null,key:null});});
 app.get('/api/health', (_req, res) => res.json({ ok: true, mock: config.useMock }));

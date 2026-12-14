@@ -20,6 +20,14 @@ const router = Router();
 router.get('/winter-inventory', (_req,res)=>res.json(inventory()));
 const aiInputs=new Map();
 router.get('/ai-summary/:id',async(req,res)=>{const entry=aiInputs.get(req.params.id);if(!entry||Date.now()>entry.expires)return res.json({status:'unavailable'});res.set('Cache-Control','no-store').json(await summarizeRoutes(entry.routes));});
+const analysisJobs=new Map();
+router.get('/route-analysis/:id',async(req,res)=>{
+ const job=analysisJobs.get(req.params.id);
+ if(!job||job.expires<Date.now())return res.status(404).json({status:'unavailable'});
+ res.set('Cache-Control','no-store');
+ const result=await job.promise;
+ return result?res.json(result):res.status(503).json({status:'unavailable'});
+});
 const cache = new Map(); // key -> { expires, value }
 
 const geocode = (q) => (config.useMock ? mockGeocode(q) : realGeocode(q));
@@ -47,7 +55,7 @@ router.get('/route', async (req, res, next) => {
     const scenario = (hour>=7&&hour<10)||(hour>=17&&hour<20)?"rush":hour<6||hour>=23?"clear":"normal";
     const key = JSON.stringify([from,to,demo,temporary,scenario]);
     const hit = cache.get(key);
-    if (demo && hit && hit.expires > Date.now()) return res.json(hit.value);
+    if (req.query.progressive!=='1' && demo && hit && hit.expires > Date.now()) return res.json(hit.value);
 
     const started=Date.now();
     const [a,b]=await Promise.all([geocode(String(from)),geocode(String(to))]);
@@ -67,6 +75,9 @@ router.get('/route', async (req, res, next) => {
     if (demo) warnings.push('가상 교통 및 위험 정보입니다. 실제 운전에 사용하지 마세요.');
     else if(temporary)warnings.push('교통은 카카오 데이터, 기상은 기상청 예보, 결빙·적설 취약구간은 행정안전부 정적 자료입니다. 사고·공사·CCTV 및 일부 위험 정보는 예시입니다. 과거 일반·결빙 사고 이력은 한국도로교통공단 자료로 별도 표시하며 안전점수는 검증되지 않은 시범 지표입니다. 실제 운전 판단에 사용하지 마세요.');
     else warnings.push('결빙·적설 취약구간은 행정자료의 위치를 직선 근사해 경로와 비교합니다. 현재 결빙·적설 관측은 아니며 안전점수를 산정하지 않습니다.');
+    const progressive=req.query.progressive==='1'&&!demo;
+    const analysisId=randomUUID();
+    const analyze=async()=>{
     // Route-specific KMA forecast: sample up to three positions at their estimated passage times.
     // The forecast is point/grid based, not road-surface observations.
     const forecastTask=Promise.all(routes.map(async route=>{
@@ -90,7 +101,7 @@ router.get('/route', async (req, res, next) => {
       timed(()=>routes.map(r=>demo?null:matchWinterRoute(r.path)))
     ]);
     const forecasts=forecastResult.value,truck=truckResult.value,history=historyResult.value,winter=winterResult.value;
-    res.set('Server-Timing',`geocode;dur=${geocodeMs}, directions;dur=${directionsMs}, forecast;dur=${forecastResult.ms}, truck;dur=${truckResult.ms}, history;dur=${historyResult.ms}, winter;dur=${winterResult.ms}`);
+
     const enrichedRoutes = routes.map((route,i) => {
       const assessed=assess(route,hazards,temporary?{traffic:demo?'sample':'kakao',weather:'sample',ice:demo?'sample':'administrative_inventory'}:coverage,{mock:temporary});
       if(!demo&&truck[i]){
@@ -128,6 +139,20 @@ router.get('/route', async (req, res, next) => {
     {result.aiId=randomUUID();if(aiInputs.size>=256)aiInputs.delete(aiInputs.keys().next().value);aiInputs.set(result.aiId,{routes:enrichedRoutes,expires:Date.now()+Math.max(config.routeCacheTtlMs,600000)});}
     if (cache.size >= 256) cache.delete(cache.keys().next().value);
     cache.set(key, { expires: Date.now() + config.routeCacheTtlMs, value: result });
+    return result;
+    };
+    if(progressive){
+      const initialRoutes=routes.map((r,i)=>{
+        const v=assess(r,[],{traffic:'kakao',weather:'pending',ice:'pending'},{mock:false});
+        v.environment=environment(v,i,false,false,null);
+        return v;
+      });
+      if(analysisJobs.size>=64)analysisJobs.delete(analysisJobs.keys().next().value);
+      const promise=Promise.resolve().then(analyze).catch(()=>null);
+      analysisJobs.set(analysisId,{promise,expires:Date.now()+600000});
+      return res.set('Cache-Control','no-store').json({analysisId,analysisStatus:'loading',timingMs:{geocode:geocodeMs,directions:directionsMs,total:Date.now()-started},recommendations:{fastestIndex:0,lowerRiskIndex:null},from:a,to:b,routes:initialRoutes,warnings:['경로 및 교통 조회 완료 · 위험 정보 분석 중'],mock:false,temporaryRisk:false,geometrySource:'kakao',trafficSource:'kakao'});
+    }
+    const result=await analyze();
     res.set('Cache-Control','no-store').json(result);
   } catch (err) {
     next(err);

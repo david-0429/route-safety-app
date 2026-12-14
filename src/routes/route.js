@@ -1,5 +1,6 @@
 import { inventory } from '../services/winter-inventory.js';
 import { matchWinterRoute } from '../services/winter-route.js';
+import { getTruckHotspotsForRoutes } from '../services/truck-hotspots.js';
 import { Router } from 'express';
 import { config } from '../config.js';
 import { HttpError } from '../lib/errors.js';
@@ -87,13 +88,19 @@ router.get('/route', async (req, res, next) => {
       return {status:'ok',weather:{...primary.weather,coverage:ok.length+'/3 지점',points},points};
     }));
     const winter=routes.map(r=>demo?null:matchWinterRoute(r.path));
+    const truck=demo?routes.map(()=>null):await getTruckHotspotsForRoutes(routes);
     const enrichedRoutes = routes.map((route,i) => {
       const assessed=assess(route,hazards,temporary?{traffic:demo?'sample':'kakao',weather:'sample',ice:demo?'sample':'administrative_inventory'}:coverage,{mock:temporary});
+      if(!demo&&truck[i]){
+        assessed.truck={status:truck[i].status,year:truck[i].year,count:truck[i].count,displayCount:truck[i].displayCount??0,totalAccidents:truck[i].totalAccidents??null,truncated:truck[i].truncated??false};
+        assessed.hazards.push(...(truck[i].matches||[]));
+      }
       if(!demo&&winter[i]){
         assessed.hazards=[...assessed.hazards,...winter[i].matches].sort((a,b)=>a.km-b.km);
         assessed.safety.coverage.ice=winter[i].status;
         assessed.winter={status:winter[i].status,counts:winter[i].counts,truncated:winter[i].truncated,radiusM:winter[i].radiusM,method:winter[i].method};
       }
+      assessed.hazards.sort((a,b)=>(a.km??0)-(b.km??0));
       return assessed;
     });
     enrichedRoutes.forEach((r,i)=>{if(!demo){r.delayS=null;r.adjustedDurationS=null;}r.environment=environment(r,i,demo,temporary,forecasts[i]);});

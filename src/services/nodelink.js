@@ -5,13 +5,13 @@ import {existsSync} from 'node:fs';
 let db;
 async function database(){
  if(db)return db;
- const file=process.env.NODELINK_DB_PATH||'data/nodelink.sqlite';
+ const file=process.env.NODELINK_DB_PATH||'data/nodelink-capital.sqlite';
  if(!existsSync(file))return null;
  const {DatabaseSync}=await import('node:sqlite');
  db=new DatabaseSync(file,{readOnly:true});return db;
 }
 export function analyzePath(path,lookup){
- const ranks={}, links=new Map();let total=0,matched=0,lanes=0,laneM=0,speed=0,speedM=0;
+ const types={}, links=new Map();let total=0,matched=0,lanes=0,laneM=0,speed=0,speedM=0;
  for(let i=1;i<path.length;i++){
  const a=path[i-1],b=path[i],len=distanceM(a,b),n=Math.max(1,Math.ceil(len/50));
  for(let j=0;j<n;j++){
@@ -22,18 +22,18 @@ export function analyzePath(path,lookup){
  if(!best||m.offM<best.d)best={row,d:m.offM};
  }
  if(!best)continue;
- const r=best.row;matched+=w;ranks[r.rank]=(ranks[r.rank]||0)+w;
+ const r=best.row;matched+=w;types[r.type]=(types[r.type]||0)+w;
  if(r.lanes>0){lanes+=r.lanes*w;laneM+=w;}if(r.speed>0){speed+=r.speed*w;speedM+=w;}
  if(!links.has(r.link))links.set(r.link,{id:r.link,km:(total-w/2)/1000});
  }
  }
- return {status:matched?'ok':'no_coverage',coverage:total?matched/total:0,rankMeters:ranks,matchedM:matched,totalM:total,averageLanes:laneM?lanes/laneM:null,averageSpeed:speedM?speed/speedM:null,links:[...links.values()]};
+ return {status:matched?'ok':'no_coverage',coverage:total?matched/total:0,typeMeters:types,matchedM:matched,totalM:total,averageLanes:laneM?lanes/laneM:null,averageSpeed:speedM?speed/speedM:null,links:[...links.values()]};
 }
 export async function analyzeRoads(routes){
  try{
  const d=await database();if(!d)return routes.map(()=>({status:'inventory_missing'}));
  const q=d.prepare('SELECT l.* FROM bounds b JOIN links l ON l.id=b.id WHERE b.minx<=? AND b.maxx>=? AND b.miny<=? AND b.maxy>=? LIMIT 200');
- return routes.map(r=>analyzePath(r.path,p=>q.all(p[0]+.0004,p[0]-.0004,p[1]+.0003,p[1]-.0003)));
+ return routes.map(r=>{const result=analyzePath(r.path,p=>q.all(p[0]+.0004,p[0]-.0004,p[1]+.0003,p[1]-.0003));if(result.status==='no_coverage'&&r.path?.every(p=>p[0]<126.1||p[0]>128.0||p[1]<36.85||p[1]>38.5))result.status='outside_coverage';return result;});
  }catch{return routes.map(()=>({status:'unavailable'}));}
 }
 export async function linkWeather(roads){

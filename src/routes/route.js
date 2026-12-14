@@ -49,13 +49,14 @@ router.get('/route', async (req, res, next) => {
     const hit = cache.get(key);
     if (demo && hit && hit.expires > Date.now()) return res.json(hit.value);
 
-    const a = await geocode(String(from));
-    const b = await geocode(String(to));
+    const started=Date.now();
+    const [a,b]=await Promise.all([geocode(String(from)),geocode(String(to))]);
+    const geocodeMs=Date.now()-started;
     const candidates = await getRoutes(a, b);
+    const directionsMs=Date.now()-started-geocodeMs;
     const routes = demo ? candidates.map((r,i)=>simulateTraffic(r,i,scenario)).sort((a,b)=>a.trafficDurationS-b.trafficDurationS) : candidates;
 
     const warnings = [];
-    // Kakao nationwide searches remain available. Road-link enrichment is capital-region only.
     // Provider connectivity is not equivalent to route-level coverage.
     const coverage = {
       traffic: 'kakao',
@@ -68,7 +69,7 @@ router.get('/route', async (req, res, next) => {
     else warnings.push('결빙·적설 취약구간은 행정자료의 위치를 직선 근사해 경로와 비교합니다. 현재 결빙·적설 관측은 아니며 안전점수를 산정하지 않습니다.');
     // Route-specific KMA forecast: sample up to three positions at their estimated passage times.
     // The forecast is point/grid based, not road-surface observations.
-    const forecasts=await Promise.all(routes.map(async route=>{
+    const forecastTask=Promise.all(routes.map(async route=>{
       if(demo)return null;
       const path=route.path||[];
       if(path.length<2)return null;
@@ -82,8 +83,14 @@ router.get('/route', async (req, res, next) => {
       const points=values.map((x,i)=>({position:['출발지','경로 중간','도착지'][i],status:x.status,weather:x.weather??null}));
       return {status:'ok',weather:{...primary.weather,coverage:ok.length+'/3 지점',points},points};
     }));
-    const winter=routes.map(r=>demo?null:matchWinterRoute(r.path));
-    const [truck,history]=demo?[routes.map(()=>null),routes.map(()=>null)]:await Promise.all([getTruckHotspotsForRoutes(routes),getAccidentHistoryForRoutes(routes)]);
+    const timed=async(fn)=>{const t=Date.now();const value=await fn();return {value,ms:Date.now()-t};};
+    const [forecastResult,truckResult,historyResult,winterResult]=await Promise.all([
+      timed(()=>forecastTask),timed(()=>demo?routes.map(()=>null):getTruckHotspotsForRoutes(routes)),
+      timed(()=>demo?routes.map(()=>null):getAccidentHistoryForRoutes(routes)),
+      timed(()=>routes.map(r=>demo?null:matchWinterRoute(r.path)))
+    ]);
+    const forecasts=forecastResult.value,truck=truckResult.value,history=historyResult.value,winter=winterResult.value;
+    res.set('Server-Timing',`geocode;dur=${geocodeMs}, directions;dur=${directionsMs}, forecast;dur=${forecastResult.ms}, truck;dur=${truckResult.ms}, history;dur=${historyResult.ms}, winter;dur=${winterResult.ms}`);
     const enrichedRoutes = routes.map((route,i) => {
       const assessed=assess(route,hazards,temporary?{traffic:demo?'sample':'kakao',weather:'sample',ice:demo?'sample':'administrative_inventory'}:coverage,{mock:temporary});
       if(!demo&&truck[i]){
@@ -117,7 +124,7 @@ router.get('/route', async (req, res, next) => {
     if(!demo)warnings.push('취약구간 근접 판정은 행정자료 양 끝 좌표를 이은 근사 선형이며 실제 도로와 일치하거나 통행 위험을 입증하지 않습니다.');
     const fastestIndex = enrichedRoutes.length ? 0 : null;
     const lowerRiskIndex = demo && enrichedRoutes.length ? enrichedRoutes.reduce((best,r,i)=>r.safety.score>enrichedRoutes[best].safety.score?i:best,0) : null;
-    const result = { recommendations:{fastestIndex,lowerRiskIndex}, from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, temporaryRisk:temporary, geometrySource: config.useMock ? "sample" : "kakao", trafficSource: demo ? "sample" : "kakao" };
+    const result = { timingMs:{geocode:geocodeMs,directions:directionsMs,forecast:forecastResult.ms,truck:truckResult.ms,history:historyResult.ms,winter:winterResult.ms,total:Date.now()-started}, recommendations:{fastestIndex,lowerRiskIndex}, from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, temporaryRisk:temporary, geometrySource: config.useMock ? "sample" : "kakao", trafficSource: demo ? "sample" : "kakao" };
     {result.aiId=randomUUID();if(aiInputs.size>=256)aiInputs.delete(aiInputs.keys().next().value);aiInputs.set(result.aiId,{routes:enrichedRoutes,expires:Date.now()+Math.max(config.routeCacheTtlMs,600000)});}
     if (cache.size >= 256) cache.delete(cache.keys().next().value);
     cache.set(key, { expires: Date.now() + config.routeCacheTtlMs, value: result });

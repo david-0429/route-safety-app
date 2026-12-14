@@ -4,7 +4,8 @@ export function environment(route,index,mock,temporary=mock,forecast=null){
  const traffic=Object.fromEntries(states.map(k=>[k,0]));
  for(const s of segments){if(Number.isFinite(s.distanceM)&&s.distanceM>0)traffic[states.includes(s.state)?s.state:"unknown"]+=s.distanceM;}
  traffic.unknown+=Math.max(0,route.distanceM-Object.values(traffic).reduce((a,b)=>a+b,0));
- const events=Object.fromEntries(["accident","work","ice","weather","other","cctv"].map(k=>[k,temporary?(route.hazards||[]).filter(h=>h.kind===k).length:null]));
+ const events=Object.fromEntries(["accident","work","ice","weather","other","cctv"].map(k=>[k,temporary?(route.hazards||[]).filter(h=>h.kind===k&&h.mock===true).length:null]));
+ const winter=mock?null:route.winter??null;
  const weather=mock?{temperatureC:-4+index,precipitationProbability:70-index*10,snowCm:Math.max(0,2-index),windMs:8-index,humidity:85-index*5,sky:"흐림",source:"sample"}:forecast?.status==="ok"?forecast.weather:null;
  const road=temporary?{generalRoadPercent:55-index*5,history:{general:Math.max(0,4-index),truck:Math.max(0,2-index),ice:Math.max(0,1-index)}}:null;
  // Illustrative normalized descriptors, not calibrated accident probabilities.
@@ -21,5 +22,5 @@ export function environment(route,index,mock,temporary=mock,forecast=null){
   100*density(road.history.ice,.045),
   100*density(road.history.truck,.065)
  ].map(n=>n===null?null:round(n)):[null,null,covered>0?round(100*(.45*traffic.slow+traffic.heavy)/covered):null,null,null];
- return {id:index,source:mock?"sample":temporary?"mixed":"live",sources:{traffic:mock?"sample":"kakao",road:temporary?"sample":"unavailable",weather:mock?"sample":forecast?.status==="ok"?"kma_forecast":"unavailable",events:temporary?"sample":"unavailable"},distanceM:route.distanceM,baseDurationS:route.durationS,trafficDurationS:route.trafficDurationS??null,traffic,events,weather,road,profile,profileVersion:"demo-descriptors-v2",weatherStatus:mock?"sample":forecast?.status||"unavailable",score:temporary?route.safety?.score??null:null,scoreStatus:temporary?"illustrative_unvalidated":"unavailable"};
+ return {id:index,source:mock?"sample":temporary?"mixed":"live",sources:{traffic:mock?"sample":"kakao",road:temporary?"sample":"unavailable",weather:mock?"sample":forecast?.status==="ok"?"kma_forecast":"unavailable",events:temporary?"sample":"unavailable",winter:mock?"sample":winter?.status==="ok"?"administrative_inventory":"unavailable"},distanceM:route.distanceM,baseDurationS:route.durationS,trafficDurationS:route.trafficDurationS??null,traffic,events,winter,weather,road,profile,profileVersion:"demo-descriptors-v2",weatherStatus:mock?"sample":forecast?.status||"unavailable",score:temporary?route.safety?.score??null:null,scoreStatus:temporary?"illustrative_unvalidated":"unavailable"};
 }

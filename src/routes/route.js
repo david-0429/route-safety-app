@@ -25,11 +25,6 @@ const cache = new Map(); // key -> { expires, value }
 const geocode = (q) => (config.useMock ? mockGeocode(q) : realGeocode(q));
 const getRoutes = (a, b) => (config.useMock ? mockRoutes(a, b) : realRoutes(a, b));
 
-const inCoverage = (p) => {
-  const c = config.coverage;
-  return p.x >= c.minX && p.x <= c.maxX && p.y >= c.minY && p.y <= c.maxY;
-};
-
 /** GET /api/geocode?q=판교역 */
 router.get('/geocode', async (req, res, next) => {
   try {

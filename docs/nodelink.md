@@ -1,0 +1,3 @@
+# Standard road link data
+
+Use Node.js 22.13+ (node:sqlite). Set NODELINK_DB_PATH to the preprocessed SQLite file, default data/nodelink.sqlite. The database contains links and an R-tree bounds table. Keep the database outside Git history; supply it on deployment via a trusted storage download or mounted disk. Do not expose it as a public static asset. If absent, road data is unavailable. The route matcher samples every 50 m and uses nearest geometry within 25 m, not a topology-aware map match; parallel roads and intersections may be ambiguous. Rank shares use total sampled route distance, including unmatched distance in the denominator. Weather queries sample up to six matched links per route, not complete coverage. The score formula is unchanged.

@@ -93,7 +93,7 @@ router.get('/route', async (req, res, next) => {
       const assessed=assess(route,hazards,temporary?{traffic:demo?'sample':'kakao',weather:'sample',ice:demo?'sample':'administrative_inventory'}:coverage,{mock:temporary});
       if(!demo&&truck[i]){
         assessed.truck={status:truck[i].status,year:truck[i].year,count:truck[i].count,displayCount:truck[i].displayCount??0,totalAccidents:truck[i].totalAccidents??null,truncated:truck[i].truncated??false};
-        assessed.hazards.push(...(truck[i].matches||[]));
+        // Truck hotspots inform the analysis profile only; no map markers.
       }
       if(!demo&&winter[i]){
         assessed.hazards=[...assessed.hazards,...winter[i].matches].sort((a,b)=>a.km-b.km);

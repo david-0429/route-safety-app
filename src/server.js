@@ -140,6 +140,34 @@ app.get('/api/vworld-test',async(_req,res)=>{
  res.json(await vwPending);
 });
 
+
+let esriCache,esriPending;
+app.get('/api/esri-test',async(_req,res)=>{
+ if(esriCache&&Date.now()-esriCache.time<120000)return res.json(esriCache.value);
+ if(!esriPending)esriPending=(async()=>{
+ async function probe(url,params){
+ const start=Date.now();
+ try{
+ const u=new URL(url);u.search=new URLSearchParams({f:'json',...params});
+ const r=await fetch(u,{signal:AbortSignal.timeout(12000),redirect:'manual'});
+ const d=await r.json().catch(()=>null);
+ return {info:{httpStatus:r.status,status:!r.ok?'http_error':d?.error?'api_error':d?'ok':'non_json',apiCode:Number.isInteger(d?.error?.code)?d.error.code:null,elapsedMs:Date.now()-start},d};
+ }catch(e){return {info:{status:'unavailable',code:String(e?.cause?.code||e?.name||'OTHER').replace(/[^a-zA-Z0-9_]/g,'').slice(0,80),elapsedMs:Date.now()-start},d:null};}
+ }
+ const results=await Promise.all(['ITS_LINK','ITS_LINK_Data'].map(async name=>{
+ const base='https://portal.esrikr.com/arcgis/rest/services/Hosted/'+name+'/FeatureServer';
+ const root=await probe(base,{});const layers=Array.isArray(root.d?.layers)?root.d.layers.filter(l=>Number.isInteger(l.id)):[];const id=layers[0]?.id??0;
+ const meta=await probe(base+'/'+id,{});
+ const fields=Array.isArray(meta.d?.fields)?meta.d.fields.map(x=>({name:x.name,type:x.type})): [];
+ const q=await probe(base+'/'+id+'/query',{where:'1=1',geometry:'126.97,37.55,126.98,37.56',geometryType:'esriGeometryEnvelope',inSR:'4326',outSR:'4326',spatialRel:'esriSpatialRelIntersects',outFields:'*',returnGeometry:'true',resultRecordCount:'3'});
+ const rows=Array.isArray(q.d?.features)?q.d.features:[];
+ return {name,root:root.info,layer:meta.info,layerId:id,fields,query:{...q.info,itemCount:rows.length,geometryCount:rows.filter(x=>Array.isArray(x.geometry?.paths)&&x.geometry.paths.length).length,attributeNames:Object.keys(rows[0]?.attributes||{}),exceededTransferLimit:q.d?.exceededTransferLimit??null}};
+ }));
+ const value={results,checkedAt:new Date().toISOString()};esriCache={time:Date.now(),value};return value;
+ })().finally(()=>{esriPending=null;});
+ res.json(await esriPending);
+});
+
 app.get('/api/map-config',(_req,res)=>res.set('Cache-Control','no-store').json({key:process.env.KAKAO_JS_KEY||null}));
 app.get('/api/auth-config', (_req,res)=>{const url=process.env.SUPABASE_URL||'',key=process.env.SUPABASE_PUBLISHABLE_KEY||'';res.set('Cache-Control','no-store').json(/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url)&&key.startsWith('sb_publishable_')?{url,key}:{url:null,key:null});});
 app.get('/api/health', (_req, res) => res.json({ ok: true, mock: config.useMock }));

@@ -1,4 +1,3 @@
-import https from 'node:https';
 import express from 'express';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
@@ -101,72 +100,6 @@ app.get('/api/kakao-route-test',async(_req,res)=>{
  res.json(await alternativePending);
 });
 
-
-function vworldHttp11(url){
- return new Promise((resolve,reject)=>{
- const req=https.get(url,{ALPNProtocols:['http/1.1'],agent:false,headers:{Accept:'application/json'}},r=>{
- let body='',bytes=0;
- r.setEncoding('utf8');
- r.on('data',chunk=>{bytes+=Buffer.byteLength(chunk);if(bytes>2000000){req.destroy(Object.assign(new Error('response too large'),{code:'RESPONSE_TOO_LARGE'}));return;}body+=chunk;});
- r.on('error',reject);
- r.on('end',()=>resolve({status:r.statusCode,ok:r.statusCode>=200&&r.statusCode<300,headers:{get:k=>r.headers[k]},json:async()=>JSON.parse(body)}));
- });
- const timer=setTimeout(()=>req.destroy(Object.assign(new Error('timeout'),{code:'REQUEST_TIMEOUT'})),15000);
- req.on('close',()=>clearTimeout(timer));req.on('error',reject);
- });
-}
-let vwCache,vwPending;
-app.get('/api/vworld-test',async(_req,res)=>{
- const key=process.env.VWORLD_API_KEY;
- if(!key)return res.json({status:'not_configured'});
- if(vwCache&&Date.now()-vwCache.time<120000)return res.json(vwCache.value);
- if(!vwPending)vwPending=(async()=>{
- const tests=[['link',{attrFilter:'link_id:=:2090055300'}],['box',{geomFilter:'BOX(126.97,37.55,126.98,37.56)'}],['line',{geomFilter:'LINESTRING(126.97 37.55,126.98 37.56)',buffer:'50'}]];
- const results=await Promise.all(tests.map(async ([name,extra])=>{
- const start=Date.now();
- try{
- const url=new URL('https://api.vworld.kr/req/data');
- url.search=new URLSearchParams({service:'data',version:'2.0',request:'GetFeature',data:'LT_L_MOCTLINK',key,format:'json',size:'3',page:'1',crs:'EPSG:4326',geometry:'true',attribute:'true',...(process.env.VWORLD_DOMAIN?{domain:process.env.VWORLD_DOMAIN}:{}),...extra});
- const r=await vworldHttp11(url);
- if(r.status>=300&&r.status<400){let targetHost=null;try{targetHost=new URL(r.headers.get('location'),url).hostname;}catch{}return {name,status:'redirect',httpStatus:r.status,targetHost,elapsedMs:Date.now()-start};}
- const d=await r.json().catch(()=>null),v=d?.response;
- const rows=Array.isArray(v?.result?.featureCollection?.features)?v.result.featureCollection.features:[];
- const code=String(v?.error?.code||'');
- return {name,httpStatus:r.status,status:!r.ok?'http_error':v?.status==='OK'&&rows.length?'ok':v?.status==='NOT_FOUND'?'no_data':v?.status==='ERROR'?'api_error':'unexpected_response',apiCode:['INVALID_KEY','INCORRECT_KEY','UNAVAILABLE_KEY','OVER_REQUEST_LIMIT','PARAM_REQUIRED','INVALID_TYPE','INVALID_RANGE','SYSTEM_ERROR','UNKNOWN_ERROR'].includes(code)?code:null,itemCount:rows.length,fields:['link_id','road_name','max_spd','rd_rank_h','rd_type_h'].filter(k=>rows.some(x=>Object.hasOwn(x.properties||{},k))),geometryTypes:[...new Set(rows.map(x=>x.geometry?.type).filter(x=>['LineString','MultiLineString'].includes(x)))],elapsedMs:Date.now()-start};
-  }catch(e){const safe=v=>typeof v==='string'&&/^[A-Za-z0-9_]{1,80}$/.test(v)?v:null;return {name,status:'unavailable',errorName:safe(e?.name),code:safe(e?.cause?.code)||safe(e?.code)||'OTHER',causeName:safe(e?.cause?.name),redirectDetected:e?.cause?.message==='unexpected redirect',nestedCodes:(Array.isArray(e?.cause?.errors)?e.cause.errors:[]).map(x=>safe(x.code)).filter(Boolean).slice(0,8),elapsedMs:Date.now()-start};}
- }));
- const value={protocol:'HTTP/1.1',results,checkedAt:new Date().toISOString()};vwCache={time:Date.now(),value};return value;
- })().finally(()=>{vwPending=null;});
- res.json(await vwPending);
-});
-
-
-let esriCache,esriPending;
-app.get('/api/esri-test',async(_req,res)=>{
- if(esriCache&&Date.now()-esriCache.time<120000)return res.json(esriCache.value);
- if(!esriPending)esriPending=(async()=>{
- async function probe(url,params){
- const start=Date.now();
- try{
- const u=new URL(url);u.search=new URLSearchParams({f:'json',...params});
- const r=await fetch(u,{signal:AbortSignal.timeout(12000),redirect:'manual'});
- const d=await r.json().catch(()=>null);
- return {info:{httpStatus:r.status,status:!r.ok?'http_error':d?.error?'api_error':d?'ok':'non_json',apiCode:Number.isInteger(d?.error?.code)?d.error.code:null,elapsedMs:Date.now()-start},d};
- }catch(e){return {info:{status:'unavailable',code:String(e?.cause?.code||e?.name||'OTHER').replace(/[^a-zA-Z0-9_]/g,'').slice(0,80),elapsedMs:Date.now()-start},d:null};}
- }
- const results=await Promise.all(['ITS_LINK','ITS_LINK_Data'].map(async name=>{
- const base='https://portal.esrikr.com/arcgis/rest/services/Hosted/'+name+'/FeatureServer';
- const root=await probe(base,{});const layers=Array.isArray(root.d?.layers)?root.d.layers.filter(l=>Number.isInteger(l.id)):[];const id=layers[0]?.id??0;
- const meta=await probe(base+'/'+id,{});
- const fields=Array.isArray(meta.d?.fields)?meta.d.fields.map(x=>({name:x.name,type:x.type})): [];
- const q=await probe(base+'/'+id+'/query',{where:'1=1',geometry:'126.97,37.55,126.98,37.56',geometryType:'esriGeometryEnvelope',inSR:'4326',outSR:'4326',spatialRel:'esriSpatialRelIntersects',outFields:'*',returnGeometry:'true',resultRecordCount:'3'});
- const rows=Array.isArray(q.d?.features)?q.d.features:[];
- return {name,root:root.info,layer:meta.info,layerId:id,fields,query:{...q.info,itemCount:rows.length,geometryCount:rows.filter(x=>Array.isArray(x.geometry?.paths)&&x.geometry.paths.length).length,attributeNames:Object.keys(rows[0]?.attributes||{}),exceededTransferLimit:q.d?.exceededTransferLimit??null}};
- }));
- const value={results,checkedAt:new Date().toISOString()};esriCache={time:Date.now(),value};return value;
- })().finally(()=>{esriPending=null;});
- res.json(await esriPending);
-});
 
 app.get('/api/map-config',(_req,res)=>res.set('Cache-Control','no-store').json({key:process.env.KAKAO_JS_KEY||null}));
 app.get('/api/auth-config', (_req,res)=>{const url=process.env.SUPABASE_URL||'',key=process.env.SUPABASE_PUBLISHABLE_KEY||'';res.set('Cache-Control','no-store').json(/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url)&&key.startsWith('sb_publishable_')?{url,key}:{url:null,key:null});});

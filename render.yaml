@@ -10,7 +10,3 @@ services:
     envVars:
       - key: USE_MOCK
         value: "false"
-      - key: OSRM_URL
-        value: https://router.project-osrm.org
-      - key: APP_USER_AGENT
-        value: route-safety-app/0.1 (contact: your-email@example.com)

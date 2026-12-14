@@ -8,7 +8,7 @@ const DEFAULT_YEAR=2024;
 const year=()=>{const n=Number(process.env.KOROAD_ACCIDENT_YEAR||DEFAULT_YEAR);return Number.isInteger(n)&&n>=2019&&n<=2100?n:DEFAULT_YEAR;};
 const finite=n=>n==null||String(n).trim()===''||!Number.isFinite(Number(n))?null:Number(n);
 const valid=(x,y)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=124&&x<=132&&y>=33&&y<=39;
-const cache=new Map(),pending=new Map(),TTL=5*60*1000;
+const cache=new Map(),pending=new Map(),TTL=24*60*60*1000;
 export function parseAccidentHistory(body,type,searchYear){
  const code=String(body?.resultCode??body?.response?.header?.resultCode??'');
  if(code==='03')return {status:'ok',items:[],total:0};
@@ -74,7 +74,7 @@ export async function getAccidentHistoryForRoutes(routes){
  const groups=Object.fromEntries(data);
  return routes.map(r=>Object.fromEntries(Object.entries(groups).map(([type,info])=>{
   const m=matchAccidentHistory(r.path,info.items);
-  return [type,{status:info.complete?'ok':'partial',year:searchYear,
+  return [type,{status:info.complete?'ok':'partial',year:searchYear,period:type==='freezing'?(searchYear-4)+'~'+searchYear:String(searchYear),
    count:info.complete?m.count:null,displayCount:m.matches.length,
    totalAccidents:info.complete?m.totalAccidents:null,truncated:m.truncated||!info.complete,
    radiusM:200,source:'한국도로교통공단',matchMethod:'representative_point_distance',

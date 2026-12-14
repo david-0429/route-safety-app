@@ -5,8 +5,7 @@ export function gridFromCoordinates(lon,lat){
  const RE=6371.00877,GRID=5,SLAT1=30*Math.PI/180,SLAT2=60*Math.PI/180,OLON=126*Math.PI/180,OLAT=38*Math.PI/180,XO=43,YO=136,DEGRAD=Math.PI/180;
  let sn=Math.tan(Math.PI*.25+SLAT2*.5)/Math.tan(Math.PI*.25+SLAT1*.5);
  sn=Math.log(Math.cos(SLAT1)/Math.cos(SLAT2))/Math.log(sn);
- const sf=Math.tan(Math.PI*.25+SLAT1*.5);
- const sf=Math.cos(SLAT1)*Math.pow(sf,sn)/sn;
+ const sf=Math.cos(SLAT1)*Math.pow(Math.tan(Math.PI*.25+SLAT1*.5),sn)/sn;
  const ro=RE/GRID*sf/Math.pow(Math.tan(Math.PI*.25+OLAT*.5),sn);
  const ra=RE/GRID*sf/Math.pow(Math.tan(Math.PI*.25+lat*DEGRAD*.5),sn);
  let theta=lon*DEGRAD-OLON;

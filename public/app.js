@@ -18,6 +18,7 @@ function detailRow(label,value){const row=document.createElement('div');row.clas
 function openHazard(h){
  document.getElementById('hazardTitle').textContent=h.title||'위험 정보';
  detailBody.replaceChildren();
+ if(h.staticInventory){detailBody.append(detailRow('위치',h.title.split(' · ').slice(1).join(' · ')||'이름 미확인'));if(!detailDialog.open)detailDialog.showModal();return;}
  if(h.kind==='cctv'){
   const preview=document.createElement('div');preview.className='camera-preview';
   const inner=document.createElement('div');inner.innerHTML=glyph('cctv');
@@ -43,7 +44,7 @@ function renderEvents(){
  if(!hazards.length){box.textContent=data.mock?'해당 유형의 가상 정보가 없어요.':'표시할 위험 정보가 없어요. 데이터 미수신은 안전을 의미하지 않아요.';return;}
  hazards.forEach(h=>{
   var b=document.createElement('button');b.className='event';b.style.setProperty('--event',(kinds[h.kind]||kinds.other)[1]);
-  b.innerHTML=glyph(h.kind);var content=document.createElement("span");content.textContent=h.title;b.append(content);var small=document.createElement('small');small.textContent='출발 후 '+h.km.toFixed(1)+' km · '+h.detail;content.append(small);
+  b.innerHTML=glyph(h.kind);var content=document.createElement("span");content.textContent=h.title;b.append(content);var small=document.createElement('small');small.textContent='출발 후 '+h.km.toFixed(1)+' km'+(h.staticInventory?'':' · '+h.detail);content.append(small);
   b.onclick=()=>{map.setView([h.y,h.x],Math.max(map.getZoom(),14));openHazard(h);};box.append(b);
  });
 }
@@ -80,7 +81,14 @@ function draw(fit=true) {
       .bindTooltip(Object.assign(document.createElement("span"), {textContent:e[0].name})).addTo(layer);
   });
   var pts = data.routes[sel].path.map(function (p) { return [p[1], p[0]]; });
-  visibleHazards().forEach(h=>{
+  const displayed=visibleHazards();
+  displayed.forEach(h=>{
+   if(h.staticInventory){
+    const color=h.kind==="ice"?"#0786b5":"#7c3aed";
+    const node=document.createElement("div");node.style.cssText="padding:8px 12px;font-size:12px;max-width:180px;white-space:normal";node.textContent=h.title.split(" · ").slice(1).join(" · ")||"위치 이름 미확인";
+    const marker=L.marker([h.y,h.x],{icon:L.divIcon({className:"winter-dot",html:'<span style="display:block;width:13px;height:13px;border-radius:50%;background:'+color+';border:2px solid white;box-sizing:border-box;box-shadow:0 1px 2px #0003"></span>',iconSize:[13,13],iconAnchor:[6,6]}),title:h.title}).bindPopup(node).addTo(layer);
+    markers.set(h.id,marker);return;
+   }
    var color=(kinds[h.kind]||kinds.other)[1];
    var node=document.createElement('div');node.textContent=h.title+' · '+h.detail;const more=document.createElement('button');more.className='popup-detail';more.textContent='상세 보기';more.onclick=()=>openHazard(h);node.append(document.createElement('br'),more);
    var marker=L.marker([h.y,h.x],{icon:L.divIcon({className:'hazard-pin',html:'<span style="background:'+color+'">'+glyph(h.kind)+'</span>',iconSize:[36,42],iconAnchor:[18,40],popupAnchor:[0,-36]}),title:h.title,alt:h.title}).bindPopup(node).addTo(layer);

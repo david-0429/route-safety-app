@@ -101,6 +101,30 @@ app.get('/api/kakao-route-test',async(_req,res)=>{
 });
 
 
+
+let accidentProbeCache,accidentProbePending;
+app.get('/api/accident-test',async(_req,res)=>{
+ const key=process.env.DATA_GO_KR_SERVICE_KEY;
+ if(!key)return res.json({status:'not_configured'});
+ if(accidentProbeCache&&Date.now()-accidentProbeCache.time<120000)return res.json(accidentProbeCache.value);
+ if(!accidentProbePending)accidentProbePending=(async()=>{
+ const specs=[['general','B552061/frequentzoneLg/getRestFrequentzoneLg',{searchYearCd:'2024',siDo:'11',guGun:'200',type:'json'}],['freezing','B552061/frequentzoneFreezing/getRestFrequentzoneFreezing',{searchYearCd:'2024',siDo:'11',guGun:'110',type:'json'}],['road','1613000/ROAD_TYPE/T_OD_ROAD_TYPE_SEG_INFO',{}]];
+ const results=await Promise.all(specs.map(async ([name,path,params])=>{
+ const start=Date.now();
+ try{
+ const u=new URL('https://apis.data.go.kr/'+path);u.search=new URLSearchParams({[name==='road'?'serviceKey':'ServiceKey']:key,pageNo:'1',numOfRows:'10',...params});
+ const r=await fetch(u,{signal:AbortSignal.timeout(15000),redirect:'error'});const body=await r.text();let d;try{d=JSON.parse(body);}catch{}
+ const root=d?.response||d||{},b=root.body||root;
+ const raw=b.items?.item??b.items??b.data;const rows=Array.isArray(raw)?raw:raw&&typeof raw==='object'?[raw]:[];
+ const code=String(root.header?.resultCode??root.resultCode??body.match(/<(?:returnReasonCode|resultCode)>\s*(\d+)\s*</)?.[1]??'');
+ return {name,httpStatus:r.status,apiCode:/^\d{1,8}$/.test(code)?code:null,status:!r.ok?'http_error':['00','0000','0'].includes(code)?rows.length?'ok':'no_data':code==='03'?'no_data':'unverified_response',itemCount:rows.length,fields:Object.keys(rows[0]||{}).filter(k=>/^[a-zA-Z0-9_]{1,80}$/.test(k)),coordinateCount:rows.filter(x=>x.lo_crd!=null&&x.la_crd!=null).length,polygonCount:rows.filter(x=>x.geom_json).length,elapsedMs:Date.now()-start};
+ }catch(e){return {name,status:'unavailable',code:String(e?.cause?.code||e?.name||'OTHER').replace(/[^a-zA-Z0-9_]/g,'').slice(0,80),elapsedMs:Date.now()-start};}
+ }));
+ const value={results,year:2024,roadParametersVerified:false,checkedAt:new Date().toISOString()};accidentProbeCache={time:Date.now(),value};return value;
+ })().finally(()=>{accidentProbePending=null;});
+ res.json(await accidentProbePending);
+});
+
 app.get('/api/map-config',(_req,res)=>res.set('Cache-Control','no-store').json({key:process.env.KAKAO_JS_KEY||null}));
 app.get('/api/auth-config', (_req,res)=>{const url=process.env.SUPABASE_URL||'',key=process.env.SUPABASE_PUBLISHABLE_KEY||'';res.set('Cache-Control','no-store').json(/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url)&&key.startsWith('sb_publishable_')?{url,key}:{url:null,key:null});});
 app.get('/api/health', (_req, res) => res.json({ ok: true, mock: config.useMock }));

@@ -108,7 +108,7 @@ app.get('/api/accident-test',async(_req,res)=>{
  if(!key)return res.json({status:'not_configured'});
  if(accidentProbeCache&&Date.now()-accidentProbeCache.time<120000)return res.json(accidentProbeCache.value);
  if(!accidentProbePending)accidentProbePending=(async()=>{
- const specs=[['general','B552061/frequentzoneLg/getRestFrequentzoneLg',{searchYearCd:'2024',siDo:'11',guGun:'200',type:'json'}],['freezing','B552061/frequentzoneFreezing/getRestFrequentzoneFreezing',{searchYearCd:'2024',siDo:'11',guGun:'110',type:'json'}],['road','1613000/ROAD_TYPE/T_OD_ROAD_TYPE_SEG_INFO',{}]];
+ const specs=[['general','B552061/frequentzoneLg/getRestFrequentzoneLg',{searchYearCd:'2024',siDo:'11',guGun:'200',type:'json'}],...([['2023','11','740'],['2024','51','130'],['2024','41','610'],['2024','11','740']].map(([searchYearCd,siDo,guGun])=>['freezing-'+searchYearCd+'-'+siDo+'-'+guGun,'B552061/frequentzoneFreezing/getRestFrequentzoneFreezing',{searchYearCd,siDo,guGun,type:'json'}])),['road','1613000/ROAD_TYPE/T_OD_ROAD_TYPE_SEG_INFO',{}]];
  const results=await Promise.all(specs.map(async ([name,path,params])=>{
  const start=Date.now();
  try{

@@ -1,3 +1,4 @@
+import https from 'node:https';
 import express from 'express';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
@@ -101,6 +102,19 @@ app.get('/api/kakao-route-test',async(_req,res)=>{
 });
 
 
+function vworldHttp11(url){
+ return new Promise((resolve,reject)=>{
+ const req=https.get(url,{ALPNProtocols:['http/1.1'],agent:false,headers:{Accept:'application/json'}},r=>{
+ let body='',bytes=0;
+ r.setEncoding('utf8');
+ r.on('data',chunk=>{bytes+=Buffer.byteLength(chunk);if(bytes>2000000){req.destroy(Object.assign(new Error('response too large'),{code:'RESPONSE_TOO_LARGE'}));return;}body+=chunk;});
+ r.on('error',reject);
+ r.on('end',()=>resolve({status:r.statusCode,ok:r.statusCode>=200&&r.statusCode<300,headers:{get:k=>r.headers[k]},json:async()=>JSON.parse(body)}));
+ });
+ const timer=setTimeout(()=>req.destroy(Object.assign(new Error('timeout'),{code:'REQUEST_TIMEOUT'})),15000);
+ req.on('close',()=>clearTimeout(timer));req.on('error',reject);
+ });
+}
 let vwCache,vwPending;
 app.get('/api/vworld-test',async(_req,res)=>{
  const key=process.env.VWORLD_API_KEY;
@@ -113,7 +127,7 @@ app.get('/api/vworld-test',async(_req,res)=>{
  try{
  const url=new URL('https://api.vworld.kr/req/data');
  url.search=new URLSearchParams({service:'data',version:'2.0',request:'GetFeature',data:'LT_L_MOCTLINK',key,format:'json',size:'3',page:'1',crs:'EPSG:4326',geometry:'true',attribute:'true',...(process.env.VWORLD_DOMAIN?{domain:process.env.VWORLD_DOMAIN}:{}),...extra});
- const r=await fetch(url,{signal:AbortSignal.timeout(15000),redirect:'manual'});
+ const r=await vworldHttp11(url);
  if(r.status>=300&&r.status<400){let targetHost=null;try{targetHost=new URL(r.headers.get('location'),url).hostname;}catch{}return {name,status:'redirect',httpStatus:r.status,targetHost,elapsedMs:Date.now()-start};}
  const d=await r.json().catch(()=>null),v=d?.response;
  const rows=Array.isArray(v?.result?.featureCollection?.features)?v.result.featureCollection.features:[];
@@ -121,7 +135,7 @@ app.get('/api/vworld-test',async(_req,res)=>{
  return {name,httpStatus:r.status,status:!r.ok?'http_error':v?.status==='OK'&&rows.length?'ok':v?.status==='NOT_FOUND'?'no_data':v?.status==='ERROR'?'api_error':'unexpected_response',apiCode:['INVALID_KEY','INCORRECT_KEY','UNAVAILABLE_KEY','OVER_REQUEST_LIMIT','PARAM_REQUIRED','INVALID_TYPE','INVALID_RANGE','SYSTEM_ERROR','UNKNOWN_ERROR'].includes(code)?code:null,itemCount:rows.length,fields:['link_id','road_name','max_spd','rd_rank_h','rd_type_h'].filter(k=>rows.some(x=>Object.hasOwn(x.properties||{},k))),geometryTypes:[...new Set(rows.map(x=>x.geometry?.type).filter(x=>['LineString','MultiLineString'].includes(x)))],elapsedMs:Date.now()-start};
   }catch(e){const safe=v=>typeof v==='string'&&/^[A-Za-z0-9_]{1,80}$/.test(v)?v:null;return {name,status:'unavailable',errorName:safe(e?.name),code:safe(e?.cause?.code)||safe(e?.code)||'OTHER',causeName:safe(e?.cause?.name),redirectDetected:e?.cause?.message==='unexpected redirect',nestedCodes:(Array.isArray(e?.cause?.errors)?e.cause.errors:[]).map(x=>safe(x.code)).filter(Boolean).slice(0,8),elapsedMs:Date.now()-start};}
  }));
- const value={results,checkedAt:new Date().toISOString()};vwCache={time:Date.now(),value};return value;
+ const value={protocol:'HTTP/1.1',results,checkedAt:new Date().toISOString()};vwCache={time:Date.now(),value};return value;
  })().finally(()=>{vwPending=null;});
  res.json(await vwPending);
 });

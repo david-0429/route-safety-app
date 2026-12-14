@@ -257,9 +257,23 @@ function renderAnalysis(){
  const groups={all:"AI",traffic:"교통",road:"도로",weather:"기상",event:"위험"};
  for(const [key,label] of Object.entries(groups)){const b=node("button","visual-tile",label);b.type="button";const symbol=node("span","");symbol.innerHTML=key==="all"?'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5zM19 2v4m-2-2h4"/></svg>':key==="traffic"?'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11l2-5h10l2 5M5 11h14a2 2 0 0 1 2 2v5H3v-5a2 2 0 0 1 2-2zM5 18v2m14-2v2M7 14h1m8 0h1"/></svg>':glyph(({road:"other",weather:"weather",event:"accident"})[key]);symbol.style.cssText="display:block;margin:0 auto 4px;width:20px;height:20px";b.prepend(symbol);b.onclick=()=>{for(const x of tabs.children){x.setAttribute("aria-pressed",String(x===b));x.style.background=x===b?"#2879ef":"#eef3f9";x.style.color=x===b?"white":"#334155";}for(const x of all)x.hidden=key!=="all";detail.replaceChildren();flow.hidden=key!=="traffic";if(key==="all"||key==="traffic")return;
  if(key==="road"){grid(detail,[tile("도로 유형",road?"일반도로 "+road.generalRoadPercent+"%":"미연동","#2879ef"),tile("과거 일반 사고",road?road.history.general+"개 (예시)":"미연동","#e34d59","accident"),tile("화물차 사고 이력",road?road.history.truck+"개 (예시)":"미연동","#b45309","accident"),tile("결빙 사고 이력",road?road.history.ice+"개 (예시)":"미연동","#149bc2","ice")]);}
- if(key==="weather"){grid(detail,[["기온",weather?.temperatureC,"°C"],["강수 확률",weather?.precipitationProbability,"%"],["적설",weather?.snowCm,"cm"],["풍속",weather?.windMs,"m/s"],["습도",weather?.humidity,"%"],["하늘 상태",weather?.sky,""]].map(([n,v,u])=>tile(n,v!=null?v+u:"예보 미연동",mock?"#149bc2":"#929ba8","weather")));}
+ if(key==="weather"){
+ const observed=env.sources?.weather==="kma_forecast";
+ const hue=observed?"#149bc2":"#929ba8";
+ const fmt=(v,u="")=>v!==undefined&&v!==null&&v!==""?String(v)+u:"미수신";
+ grid(detail,[["기온",weather?.temperatureC,"°C"],["강수 확률",weather?.precipitationProbability,"%"],["적설",weather?.snowCm,"cm"],["풍속",weather?.windMs,"m/s"],["습도",weather?.humidity,"%"],["하늘 상태",weather?.sky,""],["강수 형태",weather?.precipitationType,""]].map(([n,v,u])=>tile(n,fmt(v,u),hue,"weather")));
+ if(observed){
+  const timeText=v=>v?new Date(v).toLocaleString("ko-KR",{timeZone:"Asia/Seoul",month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"미확인";
+  detail.append(node("p","visual-note","기상청 단기예보 · 경로 중간 지점 우선 · 예보 유효시각 "+timeText(weather.forecastAt)+" · 발표 "+timeText(weather.issuedAt)+" · 경로 표본 "+(weather.coverage||"—")+" (출발·중간·도착) · 관측값 아님"));
+  if(Array.isArray(weather.points)){
+   const p=node("div","visual-grid");
+   for(const pt of weather.points){const w=pt.weather;const b=tile(pt.position,pt.status==="ok"?fmt(w?.temperatureC,"°C")+" · 강수 "+fmt(w?.precipitationProbability,"%"):"예보 미수신",pt.status==="ok"?hue:"#929ba8","weather");p.append(b);}
+   detail.append(node("h3","","경로 위치별 예보"),p);
+  }
+ }else detail.append(node("p","visual-note",data.mock?"기상 수치는 시연용 가상 데이터입니다.":"기상청 예보 미수신 · 임의의 숫자를 표시하지 않습니다."));
+}
  if(key==="event"){grid(detail,["accident","work","ice","other"].filter(k=>kinds[k]).map(k=>tile(kinds[k][0],env.events?.[k]!=null?env.events[k]+"건 (가상)":"미확인",kinds[k][1],k)));}
- detail.append(node("p","visual-note",mock?"경로별 가상 주행 사례 · 실제 관측 아님":"확보되지 않은 데이터는 추정하지 않습니다."));};b.setAttribute("aria-pressed",String(key==="all"));b.style.cssText="min-height:58px;padding:8px 2px;font-weight:700;border:0;border-radius:10px;text-align:center;display:block;background:"+(key==="all"?"#2879ef;color:white":"#eef3f9;color:#334155");tabs.append(b);}
+ detail.append(node("p","visual-note",key==="weather"&&env.sources?.weather==="kma_forecast"?"예보는 기상청 단기예보이며 실제 도로 노면 상태를 뜻하지 않습니다.":mock?"미연동 위험 데이터는 시연용 예시이며 실제 관측이 아닙니다.":"확보되지 않은 데이터는 추정하지 않습니다."));};b.setAttribute("aria-pressed",String(key==="all"));b.style.cssText="min-height:58px;padding:8px 2px;font-weight:700;border:0;border-radius:10px;text-align:center;display:block;background:"+(key==="all"?"#2879ef;color:white":"#eef3f9;color:#334155");tabs.append(b);}
  risk.insertBefore(tabs,risk.children[1]||null);risk.append(detail);
  const flow=node("section","analysis-extra");flow.append(node("h3","","교통 흐름 분석"),node("p","visual-note",data.mock?"검색 경로의 가상 교통 데이터":"수신된 교통 데이터"));
  grid(flow,[tile("예상 소요 시간",fmtTime(time??r.durationS),"#2879ef"),tile("추가 지연",!data.mock||time===null?"기준시간 미확보":Math.round((time-r.durationS)/60)+"분","#b45309"),tile("전체 거리",km(r.distanceM),"#2879ef","all"),tile("평균 속도",time>0?(r.distanceM/time*3.6).toFixed(1)+" km/h":"미수신","#16a36a")]);

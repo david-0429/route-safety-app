@@ -1,6 +1,7 @@
 import { inventory } from '../services/winter-inventory.js';
 import { matchWinterRoute } from '../services/winter-route.js';
 import { getTruckHotspotsForRoutes } from '../services/truck-hotspots.js';
+import { experimentalRouteScore } from '../services/route-score.js';
 import { Router } from 'express';
 import { config } from '../config.js';
 import { HttpError } from '../lib/errors.js';
@@ -103,7 +104,18 @@ router.get('/route', async (req, res, next) => {
       assessed.hazards.sort((a,b)=>(a.km??0)-(b.km??0));
       return assessed;
     });
-    enrichedRoutes.forEach((r,i)=>{if(!demo){r.delayS=null;r.adjustedDurationS=null;}r.environment=environment(r,i,demo,temporary,forecasts[i]);});
+    enrichedRoutes.forEach((r,i)=>{
+      if(!demo){r.delayS=null;r.adjustedDurationS=null;}
+      r.environment=environment(r,i,demo,temporary,forecasts[i]);
+      if(!demo){
+        const indicator=experimentalRouteScore(r);
+        r.safety.score=indicator?.score??null;
+        r.safety.level='unknown'; // Not a calibrated safety classification.
+        r.safety.indicator=indicator;
+        r.environment.score=indicator?.score??null;
+        r.environment.scoreStatus=indicator?'experimental':'unavailable';
+      }
+    });
     if(!demo&&forecasts.some(f=>f?.status!=='ok'))warnings.push('일부 경로의 기상청 단기예보를 받지 못했습니다. 해당 값은 미수신으로 표시합니다.');
     if(!demo&&winter.some(w=>w?.status!=='ok'))warnings.push('일부 결빙·적설 취약구간 자료를 불러오지 못했습니다.');
     if(!demo)warnings.push('취약구간 근접 판정은 행정자료 양 끝 좌표를 이은 근사 선형이며 실제 도로와 일치하거나 통행 위험을 입증하지 않습니다.');

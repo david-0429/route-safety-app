@@ -60,9 +60,7 @@ router.get('/route', async (req, res, next) => {
     const routes = demo ? candidates.map((r,i)=>simulateTraffic(r,i,scenario)).sort((a,b)=>a.trafficDurationS-b.trafficDurationS) : candidates;
 
     const warnings = [];
-    if (!inCoverage(a) || !inCoverage(b)) {
-      warnings.push(`출발지 또는 목적지가 ${config.coverage.name} 밖이에요. 도로 정보가 제공되지 않을 수 있어요.`);
-    }
+    // Kakao nationwide searches remain available. Road-link enrichment is capital-region only.
     // Provider connectivity is not equivalent to route-level coverage.
     const coverage = {
       traffic: 'kakao',
@@ -122,6 +120,7 @@ router.get('/route', async (req, res, next) => {
     if(!demo&&forecasts.some(f=>f?.status!=='ok'))warnings.push('일부 경로의 기상청 단기예보를 받지 못했습니다. 해당 값은 미수신으로 표시합니다.');
     if(!demo&&winter.some(w=>w?.status!=='ok'))warnings.push('일부 결빙·적설 취약구간 자료를 불러오지 못했습니다.');
     if(!demo)warnings.push('취약구간 근접 판정은 행정자료 양 끝 좌표를 이은 근사 선형이며 실제 도로와 일치하거나 통행 위험을 입증하지 않습니다.');
+    if(!demo&&roads.some(x=>x?.status==='inventory_missing'))warnings.push('표준노드링크 지역 데이터가 서버에 설치되지 않아 도로 유형과 도로날씨 링크 관측은 표시되지 않습니다. 다른 경로 분석은 계속 제공합니다.');
     const fastestIndex = enrichedRoutes.length ? 0 : null;
     const lowerRiskIndex = demo && enrichedRoutes.length ? enrichedRoutes.reduce((best,r,i)=>r.safety.score>enrichedRoutes[best].safety.score?i:best,0) : null;
     const result = { recommendations:{fastestIndex,lowerRiskIndex}, from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, temporaryRisk:temporary, geometrySource: config.useMock ? "sample" : "kakao", trafficSource: demo ? "sample" : "kakao" };

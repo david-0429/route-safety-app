@@ -106,6 +106,10 @@ export function matchTruckHotspots(path,items,{radiusM=200,limit=40}={}){
  const counts=matched.map(x=>x.accidentCount);
  return {matches:matched.slice(0,limit),count:matched.length,totalAccidents:counts.every(Number.isFinite)?counts.reduce((a,b)=>a+b,0):null,truncated:matched.length>limit};
 }
+export async function routeDistricts(routes){
+ const {unique,complete}=await routeDistricts(routes);
+ return {unique,complete:regions.length>0&&regions.every(x=>x?.status==='ok')};
+}
 export async function getTruckHotspotsForRoutes(routes){
  if(!routes?.length)return [];
  if(!apiKey())return routes.map(()=>({status:'not_configured',matches:[],count:null,year:positiveYear()}));
@@ -119,7 +123,7 @@ export async function getTruckHotspotsForRoutes(routes){
  const selected=unique.slice(0,18);
  const year=positiveYear();
  const results=await mapLimit(selected,r=>districtHotspots(r.siDo,r.guGun,year),4);
- const incomplete=selected.length!==unique.length||regions.some(x=>x?.status!=='ok')||results.some(x=>x?.status!=='ok');
+ const incomplete=!complete||selected.length!==unique.length||results.some(x=>x?.status!=='ok');
  const all=results.flatMap(x=>x?.items||[]);
  return routes.map(r=>{
   const matched=matchTruckHotspots(r.path,all);

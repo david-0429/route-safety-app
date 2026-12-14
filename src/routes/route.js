@@ -1,6 +1,7 @@
 import { inventory } from '../services/winter-inventory.js';
 import { matchWinterRoute } from '../services/winter-route.js';
 import { getTruckHotspotsForRoutes } from '../services/truck-hotspots.js';
+import { getAccidentHistoryForRoutes } from '../services/accident-history.js';
 import { experimentalRouteScore } from '../services/route-score.js';
 import { Router } from 'express';
 import { config } from '../config.js';
@@ -63,7 +64,7 @@ router.get('/route', async (req, res, next) => {
     };
     const hazards = temporary ? routes.flatMap((r,i)=>sampleHazards([r]).filter(h=>demo||h.kind!=='ice').map(h=>({...h,id:i+'-'+h.id}))) : [];
     if (demo) warnings.push('가상 교통 및 위험 정보입니다. 실제 운전에 사용하지 마세요.');
-    else if(temporary)warnings.push('교통은 카카오 데이터, 기상은 기상청 예보, 결빙·적설 취약구간은 행정안전부 정적 자료입니다. 사고·공사·CCTV·도로 이력 및 안전점수는 예시입니다. 실제 운전 판단에 사용하지 마세요.');
+    else if(temporary)warnings.push('교통은 카카오 데이터, 기상은 기상청 예보, 결빙·적설 취약구간은 행정안전부 정적 자료입니다. 사고·공사·CCTV 및 일부 위험 정보는 예시입니다. 과거 일반·결빙 사고 이력은 한국도로교통공단 자료로 별도 표시하며 안전점수는 검증되지 않은 시범 지표입니다. 실제 운전 판단에 사용하지 마세요.');
     else warnings.push('결빙·적설 취약구간은 행정자료의 위치를 직선 근사해 경로와 비교합니다. 현재 결빙·적설 관측은 아니며 안전점수를 산정하지 않습니다.');
     // Route-specific KMA forecast: sample up to three positions at their estimated passage times.
     // The forecast is point/grid based, not road-surface observations.
@@ -82,13 +83,14 @@ router.get('/route', async (req, res, next) => {
       return {status:'ok',weather:{...primary.weather,coverage:ok.length+'/3 지점',points},points};
     }));
     const winter=routes.map(r=>demo?null:matchWinterRoute(r.path));
-    const truck=demo?routes.map(()=>null):await getTruckHotspotsForRoutes(routes);
+    const [truck,history]=demo?[routes.map(()=>null),routes.map(()=>null)]:await Promise.all([getTruckHotspotsForRoutes(routes),getAccidentHistoryForRoutes(routes)]);
     const enrichedRoutes = routes.map((route,i) => {
       const assessed=assess(route,hazards,temporary?{traffic:demo?'sample':'kakao',weather:'sample',ice:demo?'sample':'administrative_inventory'}:coverage,{mock:temporary});
       if(!demo&&truck[i]){
         assessed.truck={status:truck[i].status,year:truck[i].year,count:truck[i].count,displayCount:truck[i].displayCount??0,totalAccidents:truck[i].totalAccidents??null,truncated:truck[i].truncated??false};
         // Truck hotspots inform the analysis profile only; no map markers.
       }
+      if(!demo&&history[i])assessed.accidentHistory=history[i];
       if(!demo&&winter[i]){
         assessed.hazards=[...assessed.hazards,...winter[i].matches].sort((a,b)=>a.km-b.km);
         assessed.safety.coverage.ice=winter[i].status;
@@ -111,6 +113,7 @@ router.get('/route', async (req, res, next) => {
     });
     if(!demo&&forecasts.some(f=>f?.status!=='ok'))warnings.push('일부 경로의 기상청 단기예보를 받지 못했습니다. 해당 값은 미수신으로 표시합니다.');
     if(!demo&&winter.some(w=>w?.status!=='ok'))warnings.push('일부 결빙·적설 취약구간 자료를 불러오지 못했습니다.');
+    if(!demo&&history.some(x=>x?.general?.status!=='ok'||x?.freezing?.status!=='ok'))warnings.push('과거 사고다발지역의 일부 지역 조회가 완료되지 않았습니다. 미확보 자료는 0건으로 처리하지 않습니다.');
     if(!demo)warnings.push('취약구간 근접 판정은 행정자료 양 끝 좌표를 이은 근사 선형이며 실제 도로와 일치하거나 통행 위험을 입증하지 않습니다.');
     const fastestIndex = enrichedRoutes.length ? 0 : null;
     const lowerRiskIndex = demo && enrichedRoutes.length ? enrichedRoutes.reduce((best,r,i)=>r.safety.score>enrichedRoutes[best].safety.score?i:best,0) : null;

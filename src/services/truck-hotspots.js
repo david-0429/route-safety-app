@@ -63,7 +63,7 @@ async function regionFor(p){
   const response=await fetch(u,{headers:{Authorization:'KakaoAK '+key},redirect:'error',signal:AbortSignal.timeout(8000)});
   if(!response.ok)return {status:'unavailable'};
   const body=await response.json();
-  const code=body.documents?.find(x=>x.region_type==='H')?.code||body.documents?.find(x=>x.region_type==='B')?.code;
+  const code=body.documents?.find(x=>x.region_type==='B')?.code;
   if(!/^\d{10}$/.test(String(code||'')))return {status:'unavailable'};
   return {status:'ok',siDo:code.slice(0,2),guGun:code.slice(2,5)};
  });

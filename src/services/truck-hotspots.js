@@ -107,17 +107,17 @@ export function matchTruckHotspots(path,items,{radiusM=200,limit=40}={}){
  return {matches:matched.slice(0,limit),count:matched.length,totalAccidents:counts.every(Number.isFinite)?counts.reduce((a,b)=>a+b,0):null,truncated:matched.length>limit};
 }
 export async function routeDistricts(routes){
- const {unique,complete}=await routeDistricts(routes);
+ const points=routes.flatMap(r=>sampleRoutePoints(r.path));
+ const deduped=[...new Map(points.map(p=>[p.map(x=>x.toFixed(3)).join(':'),p])).values()];
+ const regions=await mapLimit(deduped,regionFor,4);
+ const unique=[...new Map(regions.filter(x=>x?.status==='ok').map(x=>[x.siDo+x.guGun,x])).values()];
  return {unique,complete:regions.length>0&&regions.every(x=>x?.status==='ok')};
 }
 export async function getTruckHotspotsForRoutes(routes){
  if(!routes?.length)return [];
  if(!apiKey())return routes.map(()=>({status:'not_configured',matches:[],count:null,year:positiveYear()}));
  if(!process.env.KAKAO_REST_API_KEY)return routes.map(()=>({status:'not_configured',matches:[],count:null,year:positiveYear()}));
- const points=routes.flatMap(r=>sampleRoutePoints(r.path));
- const deduped=[...new Map(points.map(p=>[p.map(x=>x.toFixed(3)).join(':'),p])).values()];
- const regions=await mapLimit(deduped,regionFor,4);
- const unique=[...new Map(regions.filter(x=>x?.status==='ok').map(x=>[x.siDo+x.guGun,x])).values()];
+ const {unique,complete}=await routeDistricts(routes);
  if(!unique.length)return routes.map(()=>({status:'unavailable',matches:[],count:null,year:positiveYear()}));
  // Limit district requests even for unusually long routes.
  const selected=unique.slice(0,18);

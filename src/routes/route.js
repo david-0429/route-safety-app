@@ -1,4 +1,4 @@
-import { roadWeatherForRoutes } from '../services/road-weather.js';
+import { analyzeRoads, linkWeather } from '../services/nodelink.js';
 import { inventory } from '../services/winter-inventory.js';
 import { matchWinterRoute } from '../services/winter-route.js';
 import { getTruckHotspotsForRoutes } from '../services/truck-hotspots.js';
@@ -90,10 +90,11 @@ router.get('/route', async (req, res, next) => {
       return {status:'ok',weather:{...primary.weather,coverage:ok.length+'/3 지점',points},points};
     }));
     const winter=routes.map(r=>demo?null:matchWinterRoute(r.path));
-    const [truck,roadWeather]=demo?[routes.map(()=>null),routes.map(()=>null)]:await Promise.all([getTruckHotspotsForRoutes(routes),roadWeatherForRoutes(routes)]);
+    const roads=demo?routes.map(()=>null):await analyzeRoads(routes);
+    const [truck,roadWeather]=demo?[routes.map(()=>null),routes.map(()=>null)]:await Promise.all([getTruckHotspotsForRoutes(routes),linkWeather(roads)]);
     const enrichedRoutes = routes.map((route,i) => {
       const assessed=assess(route,hazards,temporary?{traffic:demo?'sample':'kakao',weather:'sample',ice:demo?'sample':'administrative_inventory'}:coverage,{mock:temporary});
-      if(!demo)assessed.roadWeather=roadWeather[i];
+      if(!demo){assessed.roadWeather=roadWeather[i];const {links,...summary}=roads[i];assessed.roadNetwork=summary;}
       if(!demo&&truck[i]){
         assessed.truck={status:truck[i].status,year:truck[i].year,count:truck[i].count,displayCount:truck[i].displayCount??0,totalAccidents:truck[i].totalAccidents??null,truncated:truck[i].truncated??false};
         // Truck hotspots inform the analysis profile only; no map markers.

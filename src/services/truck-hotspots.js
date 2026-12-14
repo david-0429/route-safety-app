@@ -47,7 +47,7 @@ function cached(key,loader){
  if(hit&&hit.expiry>Date.now())return Promise.resolve(hit.value);
  if(pending.has(key))return pending.get(key);
  const promise=loader().then(value=>{
-  if(value.status==='ok'){if(cache.size>=250)cache.delete(cache.keys().next().value);cache.set(key,{expiry:Date.now()+TTL,value});}
+  if(value.status==='ok'){if(cache.size>=250)cache.delete(cache.keys().next().value);cache.set(key,{expiry:Date.now()+(key.startsWith('region:')?24*60*60*1000:key.startsWith('truck:')?24*60*60*1000:TTL),value});}
   return value;
  }).catch(()=>({status:'unavailable'})).finally(()=>pending.delete(key));
  pending.set(key,promise);return promise;

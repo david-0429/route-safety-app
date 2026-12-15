@@ -1,3 +1,4 @@
+(()=>{
 // Provisional heuristic, not an accident probability or driving clearance.
 const clamp=x=>Math.max(0,Math.min(1,x)), finite=Number.isFinite;
 const weights=[.25,.25,.25,.15,.10];
@@ -10,7 +11,7 @@ function weather(w){if(!w||!finite(w.temperatureC)||!finite(w.precipitationProba
  const rain=clamp(w.precipitationProbability/100),cold=clamp((5-w.temperatureC)/10),moist=Math.max(rain,finite(w.humidity)?clamp((w.humidity-70)/30)*.4:0),ice=cold*moist,snow=finite(w.snowCm)?clamp(w.snowCm/5):null,wind=clamp(w.windMs/20);
  return {risk:Math.max(.55*rain,ice,.7*wind,snow??0),ice,rain,complete:snow!==null&&finite(w.humidity)};}
 function aggregate(rows,key){const total=rows.reduce((s,r)=>s+r.lengthM,0);const avg=rows.reduce((s,r)=>s+r[key]*r.lengthM,0)/total;let left=total*.1,tail=0;for(const r of [...rows].sort((a,b)=>b[key]-a[key])){const l=Math.min(left,r.lengthM);tail+=l*r[key];left-=l;if(left<=0)break;}const max=Math.max(...rows.map(r=>r[key])),high=rows.reduce((s,r)=>s+(r[key]>=.7?r.lengthM:0),0)/total,exposure=1-Math.exp(-rows.reduce((s,r)=>s+r[key]*r.seconds,0)/3600);return .3*avg+.25*tail/(total*.1)+.15*max+.15*high+.15*exposure;}
-export function scoreRoute(r,road){
+function scoreRoute(r,road){
  if(!finite(r.distanceM)||r.distanceM<=0)return null;
  const length=r.distanceM,step=Math.max(100,length/10000),rows=[],traffic=r.trafficSegments||[],hist=r.accidentHistory||{},winter=r.winter||{},hazards=r.hazards||[],geo=road?.hazards||[];
  const general=hist.general,freezing=hist.freezing,truck=r.truck;
@@ -35,3 +36,6 @@ export function scoreRoute(r,road){
  const categoryScores=weights.map((_,i)=>rows.every(x=>x.available[i])?round(100*(1-mean(rows.map(x=>x.v[i]),rows.map(x=>x.lengthM)))):null);
  return {version:'segment-heuristic-v1',score:coverage>=.65?round((lo+hi)/2):null,range:[lo,hi],coverage:round(coverage*100),categoryScores,segments:rows.map(({lengthM,score})=>({lengthM,score})),level:'unknown'};
 }
+
+window.SafeRouteScore=scoreRoute;
+})();

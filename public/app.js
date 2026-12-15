@@ -141,7 +141,7 @@ function renderList() {
   $("score").textContent=Number.isFinite(score)?score+" / 100":"—";
   $("scoreNote").textContent=data.mock?"예시 점수":data.routes[sel].safety?.indicator?"시범 비교지표 · 교통·예보·취약구간·화물차 사고 이력 반영":"참고 점수 산정 보류";
   $("scoreNote").className=data.mock?"demo":"";
-  renderEvents(); renderTraffic(); renderCategories(); renderAnalysis();
+  renderEvents(); renderTraffic(); renderCategories(); renderAnalysis(); renderRightPanel();
   data.routes.forEach(function (r, i) {
     var b = document.createElement("button");
     b.className = "rt" + (i === sel ? " on" : ""); b.type = "button"; b.setAttribute("aria-pressed", String(i === sel));
@@ -248,10 +248,62 @@ function setSheet(value){sheetLevel=typeof value==="boolean"?(value?2:1):value;s
 handle.onclick=()=>{if(suppressClick){suppressClick=false;return;}setSheet(sheetLevel===2?0:sheetLevel+1);};
 for(const target of [handle,$("sheetHeading")]){target.addEventListener("pointerdown",e=>{if(desktop.matches||e.button!==0)return;drag={id:e.pointerId,y:e.clientY,height:sheet.getBoundingClientRect().height,level:sheetLevel};target.setPointerCapture(e.pointerId);sheet.classList.add("dragging");});target.addEventListener("pointermove",e=>{if(!drag||drag.id!==e.pointerId)return;const limits=sheetLimits();sheet.style.setProperty("--drag-height",Math.max(limits[0],Math.min(limits[2],drag.height+drag.y-e.clientY))+"px");});const finish=e=>{if(!drag||drag.id!==e.pointerId)return;const delta=drag.y-e.clientY,limits=sheetLimits(),height=drag.height+delta;let level=drag.level;if(e.type!=="pointercancel"&&Math.abs(delta)>24){level=limits.reduce((best,v,i)=>Math.abs(v-height)<Math.abs(limits[best]-height)?i:best,0);if(level===drag.level)level=Math.max(0,Math.min(2,level+Math.sign(delta)));}drag=null;sheet.classList.remove("dragging");if(Math.abs(delta)>8){suppressClick=true;setTimeout(()=>suppressClick=false,350);}setSheet(level);};target.addEventListener("pointerup",finish);target.addEventListener("pointercancel",finish);}
 window.addEventListener("resize",()=>{if(!drag)setSheet(sheetLevel);});setSheet(1);
+function renderRightPanel(){
+ const panel=$('rightInfoPanel'),body=$('rightInfoContent'),title=$('rightInfoTitle');
+ if(category==='map'){panel.hidden=true;return;}
+ panel.hidden=false;body.replaceChildren();title.textContent=categoryNames[category]||'경로 정보';
+ const route=data?.routes?.[sel];
+ const note=t=>{const el=document.createElement('p');el.className='right-info-muted';el.textContent=t;body.append(el);};
+ const row=(icon,label,value,onClick)=>{
+  const el=document.createElement(onClick?'button':'div');el.className='right-info-row';
+  if(onClick){el.type='button';el.onclick=onClick;}
+  const symbol=document.createElement('span');symbol.className='right-info-symbol';symbol.innerHTML=glyph(icon);
+  const name=document.createElement('span');name.textContent=label;el.append(symbol,name);
+  if(value!==undefined&&value!==null){const val=document.createElement('b');val.textContent=value;el.append(val);}
+  body.append(el);
+ };
+ if(!route){note('먼저 경로를 검색해 주세요.');return;}
+ if(category==='traffic'){
+  row('all','예상 소요',fmtTime(route.trafficDurationS??route.durationS));
+  row('all','전체 거리',(route.distanceM/1000).toFixed(1)+'km');
+  note('선택 경로의 교통 상황을 지도 색상으로 표시합니다.');
+ }else if(category==='safety'){
+  row('all','선택 경로','경로 '+String.fromCharCode(65+sel));
+  row('all','안전 비교',Number.isFinite(route.safety?.score)?'시범 '+route.safety.score:'산정 보류');
+  row('compound','급경사·급커브',route.roadEnvironment?.status==='unavailable'?'미수신':route.roadEnvironment?.status?String(route.roadEnvironment.groups?.length??0)+'곳':'분석 중');
+  row('other','도로위험지수',route.roadRisk?.status==='ok'?'조회됨':route.roadRisk?.status==='partial'?'일부 조회':route.roadRisk?'미수신':'분석 중');
+  note('근접 후보는 실시간 위험이나 안전 판정이 아닙니다.');
+ }else if(category==='risk'){
+  const hazards=(route.hazards||[]).filter(h=>h.kind!=='cctv').sort((a,b)=>(a.km??Infinity)-(b.km??Infinity));
+  if(route.roadEnvironment?.status==='unavailable')note('급경사·급커브 데이터 미수신');
+  for(const h of hazards.slice(0,7)){
+   row(h.kind,h.title,Number.isFinite(h.km)?h.km.toFixed(1)+'km':'—',()=>map.setView([h.y,h.x],Math.max(map.getZoom(),15)));
+  }
+  if(!hazards.length)note(data.analysisStatus==='loading'?'위험 정보 분석 중…':'표시할 등록 위험요소가 없습니다.');
+  if(route.roadRisk?.status==='ok'||route.roadRisk?.status==='partial')row('other','도로위험지수',route.roadRisk.status==='partial'?'일부 수신':'조회됨');
+  else note('도로위험지수 미수신 · 점수 미반영');
+  note('과거 등록·경로 근접 후보. 실제 도로 일치 미확인.');
+ }else if(category==='cctv'){
+  const cams=(route.hazards||[]).filter(h=>h.kind==='cctv');
+  for(const h of cams.slice(0,7))row('cctv',h.title,'',()=>map.setView([h.y,h.x],Math.max(map.getZoom(),15)));
+  if(!cams.length)note('CCTV 정보 미연동');
+  else note('영상 연결 상태 별도 확인 필요');
+ }
+}
+$('rightInfoClose').onclick=()=>showCategory('map');
 let category="map";const categoryNames={traffic:"구간별 교통 상황",safety:"경로 비교",risk:"위험 정보",cctv:"CCTV"};
-function showCategory(key){category=key;$("categoryPage").hidden=key==="map";document.querySelectorAll("#bottomNav button").forEach(b=>b.setAttribute("aria-current",b.dataset.category===key?"page":"false"));$("categoryTitle").textContent=categoryNames[key]||"";renderCategories();if(key==="map")requestAnimationFrame(()=>map.invalidateSize());else $("categoryPage").scrollTop=0;}
+function showCategory(key){
+ category=category===key&&key!=='map'?'map':key;
+ $("categoryPage").hidden=true;
+ document.querySelectorAll("#bottomNav button").forEach(b=>b.setAttribute("aria-current",b.dataset.category===category?"page":"false"));
+ $("categoryTitle").textContent=categoryNames[category]||"";
+ renderCategories();renderRightPanel();
+ if(data)draw(false);
+ requestAnimationFrame(()=>map.invalidateSize());
+}
 function renderCategories(){const route=data?.routes?.[sel];$("categoryEmpty").hidden=!!route;$("categoryContext").textContent=route?data.from.name+" → "+data.to.name+(data.mock?" · 데모":data.temporaryRisk?" · 일부 예시":""):"";for(const k of Object.keys(categoryNames))$("category"+k[0].toUpperCase()+k.slice(1)).hidden=!route||category!==k;const q=$("quickSummary");q.replaceChildren();const c=$("categoryCctv");c.replaceChildren();if(!route){$("sheetHeading").textContent="자동차 경로";return;} $("sheetHeading").textContent=fmtTime(route.trafficDurationS??route.durationS)+" · "+(route.distanceM/1000).toFixed(1)+" km";const hazards=route.hazards||[],cams=hazards.filter(h=>h.kind==="cctv"),risk=hazards.filter(h=>h.kind!=="cctv"),segments=route.trafficSegments||[],score=route.safety?.score;const values=[["safety","경로 비교",Number.isFinite(score)?(data.mock?"예시 ":"시범 ")+score+"점":"산정 보류"],["risk","위험 정보",risk.length?risk.length+"개"+(risk.some(h=>h.staticInventory)?" (취약구간 참고)":"")+(risk.some(h=>h.mock)?" · 예시 포함":""):"확인된 정보 없음"],["cctv","CCTV",cams.length?cams.length+"개"+((data.mock||data.temporaryRisk)?" (예시)":""):"미연동"]];for(const [key,label,value] of values){const b=document.createElement("button");b.type="button";const a=document.createElement("span"),v=document.createElement("strong");a.textContent=label;v.textContent=value;b.append(a,v);b.onclick=()=>showCategory(key);q.append(b);}const p=document.createElement("p");p.className="visual-note";p.textContent=cams.length?"경로 주변 CCTV 목록 · 영상 연결 상태는 상세 화면에서 확인하세요.":"CCTV 데이터 미수신 · 실제 영상 연동 대기";c.style.cssText="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px";if(c.hidden)c.style.display="none";p.style.gridColumn="1 / -1";c.append(p);for(const h of cams){const b=document.createElement("button");b.className="event camera-card";b.style.cssText="display:flex;flex-direction:column;align-items:stretch;padding:0;overflow:hidden;border:1px solid #e2e8f0;border-radius:10px;text-align:left;min-width:0";const preview=document.createElement("span");preview.className="camera-thumb";preview.style.cssText="width:100%;height:auto;aspect-ratio:16/9;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#1e293b;color:#cbd5e1";preview.innerHTML=glyph("cctv");preview.append(Object.assign(document.createElement("small"),{textContent:"영상 미연결"}));b.append(preview);const t=document.createElement("span");t.textContent=h.title+" · "+(Number.isFinite(h.km)?h.km.toFixed(1)+" km":"거리 미확인");t.style.padding="10px";b.append(t);b.onclick=()=>openHazard(h);c.append(b);}}
-document.querySelector("#bottomNav [data-category=traffic]").style.display="none";document.querySelector("#bottomNav").style.gridTemplateColumns="repeat(4,minmax(0,1fr))";const compareButton=document.querySelector("#bottomNav [data-category=safety]");compareButton.querySelector("span").textContent="경로 비교";document.querySelector("#bottomNav").append(compareButton);document.querySelectorAll("#bottomNav button").forEach(b=>b.onclick=()=>showCategory(b.dataset.category));$("categoryBack").onclick=()=>showCategory("map");showCategory("map");
+document.querySelector("#bottomNav [data-category=traffic]").style.display="";document.querySelector("#bottomNav").style.gridTemplateColumns="repeat(5,minmax(0,1fr))";document.querySelector("#bottomNav [data-category=safety] span").textContent="안전 브리핑";document.querySelectorAll("#bottomNav button").forEach(b=>b.onclick=()=>showCategory(b.dataset.category));$("categoryBack").onclick=()=>showCategory("map");showCategory("map");
+map.on('idle',()=>{if(data&&category!=='map'&&category!=='traffic')draw(false);});
 
 
 function renderAnalysis(){

@@ -140,7 +140,7 @@ router.get('/route', async (req, res, next) => {
     const enrichedRoutes = routes.map((route,i) => {
       const assessed=assess(route,hazards,temporary?{traffic:demo?'sample':'kakao',weather:'sample',ice:demo?'sample':'administrative_inventory'}:coverage,{mock:temporary});
       if(!demo&&truck[i]){
-        assessed.truck={status:truck[i].status,year:truck[i].year,count:truck[i].count,displayCount:truck[i].displayCount??0,totalAccidents:truck[i].totalAccidents??null,truncated:truck[i].truncated??false};
+        assessed.truck={status:truck[i].status,year:truck[i].year,count:truck[i].count,displayCount:truck[i].displayCount??0,totalAccidents:truck[i].totalAccidents??null,truncated:truck[i].truncated??false,matches:truck[i].matches??[]};
         // Truck hotspots inform the analysis profile only; no map markers.
       }
       if(!demo&&history[i])assessed.accidentHistory=history[i];

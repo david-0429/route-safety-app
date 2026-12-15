@@ -46,10 +46,11 @@ export function segmentRouteScore(r,vehicleClass='heavy',road=null,external=null
  const cold=pair(finite(met?.temperatureC)?clamp((2-met.temperatureC)/10):null),wet=pair(finite(met?.precipitationProbability)?clamp(met.precipitationProbability/100):null);
  const interaction=[0,1].map(k=>.35*parts[0][k]*parts[2][k]*cold[k]*wet[k]+.25*parts[1][k]*wet[k]+.30*parts[2][k]*cold[k]*wet[k]);
  const [lo,hi]=base.map((b,k)=>clamp(1-(1-b)*Math.exp(-interaction[k])));
- segments.push({start,end,length,seconds,lo,hi,factors});
+ segments.push({start,end,length,seconds,lo,hi,factors,parts,link});
  }
  const lo=aggregate(segments,'lo',dist),hi=aggregate(segments,'hi',dist);
  const profile=weights.map((_,i)=>segments.every(s=>s.factors[i][0]===s.factors[i][1])?round(100*segments.reduce((a,s)=>a+s.factors[i][0]*s.length,0)/dist):null);
+ const observed=weights.map((_,i)=>{let known=0,sum=0;for(const s of segments){if(i===4){const c=s.link?.coverage??0;known+=s.length*c;sum+=s.length*(s.link?.low??0);}else if(i===1){s.parts.forEach((p,j)=>{if(p[0]===p[1]){const n=s.length*[.3,.3,.25,.15][j];known+=n;sum+=n*p[0];}});}else if(s.factors[i][0]===s.factors[i][1]){known+=s.length;sum+=s.length*s.factors[i][0];}}return {value:known>0?round(100*sum/known):null,coverage:round(100*known/dist)};});
  const coverage=round(100*segments.reduce((a,s)=>a+(1-(s.hi-s.lo))*s.length,0)/dist);
- return {score:coverage>0?Math.floor(100*(1-hi)):null,upperScore:Math.ceil(100*(1-lo)),coverage,profile,accidentSource:heavy?'truck':'general',status:'experimental',validated:false,version:'segment-bounds-v2',externalCoverage:round(100*links.reduce((a,x)=>a+x.coverage*(x.endM-x.startM),0)/dist),interactionVersion:'prototype-0.35-0.25-0.30',segments:segments.map(s=>({startM:s.start,endM:s.end,low:round(s.lo*100),high:round(s.hi*100)}))};
+ return {score:coverage>0?Math.floor(100*(1-hi)):null,upperScore:Math.ceil(100*(1-lo)),coverage,profile,observedProfile:observed,accidentSource:heavy?'truck':'general',status:'experimental',validated:false,version:'segment-bounds-v2',externalCoverage:round(100*links.reduce((a,x)=>a+x.coverage*(x.endM-x.startM),0)/dist),interactionVersion:'prototype-0.35-0.25-0.30',segments:segments.map(s=>({startM:s.start,endM:s.end,low:round(s.lo*100),high:round(s.hi*100)}))};
 }

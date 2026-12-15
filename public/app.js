@@ -321,7 +321,7 @@ function renderAnalysis(){
  const routeLabel=i=>"경로 "+String.fromCharCode(65+i);
  const palette=routeColors;
 
- const examples=data.routes.map((x,i)=>({name:String.fromCharCode(65+i),score:x.environment?.score??null,time:fmtTime(x.trafficDurationS??x.durationS),dist:(x.distanceM/1000).toFixed(1),color:palette[i%palette.length],v:x.environment?.profile??null,summary:aiLine(i)}));
+ const examples=data.routes.map((x,i)=>({name:String.fromCharCode(65+i),score:x.environment?.score??null,time:fmtTime(x.trafficDurationS??x.durationS),dist:(x.distanceM/1000).toFixed(1),color:palette[i%palette.length],v:x.safety?.indicator?.observedProfile?.map(p=>p.value)??x.environment?.profile??null,coverage:x.safety?.indicator?.observedProfile?.map(p=>p.coverage)??null,summary:aiLine(i)}));
  const axes=data.mock?["일반 사고 이력","기상 조건","교통 상황","결빙 사고 이력","화물차 사고다발지역"]:["사고 이력","도로 구조","기상 조건","교통 상황","도로위험지수"],icons=data.mock?["accident","weather","all","ice","accident"]:["accident","slope","weather","all","other"];
  {
  
@@ -337,12 +337,12 @@ function renderAnalysis(){
  const scale=v=>Math.log1p(Math.max(0,Math.min(100,v)))/Math.log(101);
  for(const x of examples.filter(x=>x.v&&(key==="all"||key===x.name))){
  const known=x.v.map((v,i)=>Number.isFinite(v)?point(i,scale(v)):null);
- if(known.every(Boolean))shape("polygon",{points:known.map(p=>p.join(",")).join(" "),fill:x.color,"fill-opacity":".12",stroke:x.color,"stroke-width":"2.5"});
- else {const outline=known.map((p,i)=>p||point(i,1));shape("polygon",{points:outline.map(p=>p.join(",")).join(" "),fill:"none",stroke:x.color,"stroke-width":1.8,"stroke-dasharray":"4 5","stroke-opacity":.65});for(let i=0;i<5;i++){const a=known[i],b=known[(i+1)%5];if(a&&b)shape("line",{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:x.color,"stroke-width":2.5});if(!a){const p=outline[i];shape("circle",{cx:p[0],cy:p[1],r:4,fill:"white",stroke:x.color,"stroke-width":1.5});}}}
+ if(known.every(Boolean))shape("polygon",{points:known.map(p=>p.join(",")).join(" "),fill:x.color,"fill-opacity":".12",stroke:x.color,"stroke-width":"2.5",...(x.coverage?.some(c=>c<100)?{"stroke-dasharray":"4 3"}:{})});
+ else {const available=known.filter(Boolean);if(available.length>=3)shape("polygon",{points:available.map(p=>p.join(",")).join(" "),fill:"none",stroke:x.color,"stroke-width":1.8,"stroke-dasharray":"4 5"});else if(available.length===2)shape("line",{x1:available[0][0],y1:available[0][1],x2:available[1][0],y2:available[1][1],stroke:x.color,"stroke-width":2,"stroke-dasharray":"4 5"});}
  known.forEach((p,i)=>{if(!p)return;shape("circle",{cx:p[0],cy:p[1],r:4,fill:x.color,stroke:"white","stroke-width":1});const t=shape("text",{x:p[0]+6,y:p[1]-6,"font-size":9,fill:x.color});t.textContent=key==="all"?"":x.v[i].toFixed(1);});
- }chart.append(svg);};
+ }chart.append(svg);if(!data.mock){const info=node("div","visual-note");info.style.cssText="display:grid;gap:5px;margin:4px 12px";for(const x of examples.filter(x=>key==="all"||key===x.name)){const line=node("div","");line.style.cssText="display:flex;align-items:center;gap:5px;flex-wrap:wrap";const name=node("strong","","경로 "+x.name);name.style.color=x.color;line.append(name);for(let i=0;i<5;i++){const c=x.coverage?.[i];const v=node("span","",axes[i]+" "+(Number.isFinite(c)?c+"%":"—"));v.style.cssText="font-size:10px;padding:3px 5px;background:#f1f5f9;border-radius:5px";line.append(v);}info.append(line);}chart.append(info);}};
  for(const key of ["all",...examples.map(x=>x.name)]){const b=node("button","",key==="all"?"전체":"경로 "+key);b.type="button";b.style.cssText="min-height:44px;border:0;border-radius:9px;font-weight:700";b.onclick=()=>{for(const x of tabs.children){const on=x===b;x.setAttribute("aria-pressed",String(on));x.style.background=on?"#2879ef":"#eef3f9";x.style.color=on?"white":"#334155";}drawRadar(key);};tabs.append(b);}
- safety.append(tabs,chart);tabs.firstChild.click();const legend=node("div","");legend.style.cssText="display:flex;justify-content:center;gap:18px";for(const x of examples){const l=node("strong","","● 경로 "+x.name);l.style.color=x.color;legend.append(l);}safety.append(legend,node("p","visual-note",data.mock?"예시 지표":"위험도 비교(로그 척도) · 점선은 미확보"));
+ safety.append(tabs,chart);tabs.firstChild.click();const legend=node("div","");legend.style.cssText="display:flex;justify-content:center;gap:18px";for(const x of examples){const l=node("strong","","● 경로 "+x.name);l.style.color=x.color;legend.append(l);}safety.append(legend,node("p","visual-note",data.mock?"예시 지표":"확보된 위험도 비교 · 아래는 정보 확보율 · 점선은 일부 미확보"));
  safety.append(node("h3","","경로별 구간 위험도"),node("p","visual-note","100m 단위 · 확인된 위험도 하한"));
  const keyRow=node("div","segment-risk-key");for(const [label,color] of [["낮음","#16a34a"],["주의","#d97706"],["높음","#dc2626"]]){const k=node("span","",label);k.style.color=color;keyRow.append(k);}safety.append(keyRow);
  for(const [i,r] of data.routes.entries()){

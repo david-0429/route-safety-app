@@ -159,6 +159,8 @@ router.get('/route', async (req, res, next) => {
     enrichedRoutes.forEach((r,i)=>{
       if(!demo){r.delayS=null;r.adjustedDurationS=null;}
       r.environment=environment(r,i,demo,temporary,forecasts[i]);
+      r.environment.vehicleClass=vehicleClass;
+      r.environment.vehicleWeightBasis="gross_5t_app_convention";
       if(!demo){
         const indicator=segmentRouteScore(r,vehicleClass,roadJob?.value?.routes?.[i],riskJob?.value?.routes?.[i]);
         r.safety.score=indicator?.score??null;
@@ -168,6 +170,8 @@ router.get('/route', async (req, res, next) => {
         r.environment.scoreStatus=indicator?'experimental':'unavailable';
         r.environment.profile=indicator?.profile??[null,null,null,null,null];
         r.environment.profileVersion='segment-bounds-v2';
+        const re=roadJob?.value?.routes?.[i], rr=riskJob?.value?.routes?.[i];
+        r.environment.finalAnalysis={roadStructure:{slope:re?.slope??null,curve:re?.curve??null},roadRisk:rr?{status:rr.status,min:rr.min,max:rr.max,count:rr.count,vehicleCode:rr.vehicleCode}:null,scoreRange:indicator?[indicator.score,indicator.upperScore]:null,observedProfile:indicator?.observedProfile??null,coverage:indicator?.coverage??null,accidentSource:indicator?.accidentSource??null,externalCoverage:indicator?.externalCoverage??null,segmentSummary:indicator?.segments?.length?{count:indicator.segments.length,peakLow:Math.max(...indicator.segments.map(s=>s.low)),peakHigh:Math.max(...indicator.segments.map(s=>s.high)),highRiskDistanceM:indicator.segments.reduce((a,s)=>a+(s.low>=60?s.endM-s.startM:0),0)}:null};
       }
     });
     if(!demo&&forecasts.some(f=>f?.status!=='ok'))warnings.push('일부 경로의 기상청 단기예보를 받지 못했습니다. 해당 값은 미수신으로 표시합니다.');

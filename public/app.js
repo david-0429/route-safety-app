@@ -244,6 +244,7 @@ async function search(record=false) {
   $("go").disabled = false;
 }
 $("mode").style.display="none";
+const vehicleSelect=$("vehicleClass");const syncVehicleIcon=()=>{const heavy=vehicleSelect.value==="heavy";$("vehicleCarIcon").style.display=heavy?"none":"";$("vehicleTruckIcon").style.display=heavy?"":"none";vehicleSelect.style.width=heavy?"126px":"76px";vehicleSelect.style.maxWidth=heavy?"126px":"76px";};vehicleSelect.addEventListener("change",syncVehicleIcon);syncVehicleIcon();
 $("go").onclick = ()=>search(true);
 $("sw").onclick = function () { if($("go").disabled)return; var t = $("a").value; $("a").value = $("b").value; $("b").value = t; if(data)search(true); };
 
@@ -330,19 +331,19 @@ function renderAnalysis(){
  safety.append(node("p","visual-note",data.mock?"예시 점수":data.routes.some(x=>x.safety?.indicator)?"100점 만점 · 안전지표 하한 · 사고 확률 아님" :data.analysisStatus==="loading"?"안전지표 계산 중…":"일부 데이터 미수신 · 점수 보류"),node("h3","","경로별 위험 프로파일"));
  const ns="http://www.w3.org/2000/svg",tabs=node("div","visual-grid"),chart=node("div","");
  tabs.style.cssText="grid-template-columns:repeat("+Math.min(4,examples.length+1)+",minmax(0,1fr));gap:6px";chart.style.cssText="max-width:440px;margin:10px auto";
- const drawRadar=key=>{chart.replaceChildren();const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 360 270");svg.setAttribute("width","100%");svg.setAttribute("role","img");svg.setAttribute("aria-label","경로별 주행 위험 지표 비교");
+ const drawRadar=key=>{chart.replaceChildren();const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 360 270");svg.setAttribute("width","100%");svg.setAttribute("role","img");svg.setAttribute("aria-label","경로별 안전도 비교");
  const point=(i,v)=>[180+Math.sin(i*2*Math.PI/5)*84*v,125-Math.cos(i*2*Math.PI/5)*84*v];const shape=(tag,attrs)=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);svg.append(e);return e;};
  for(const v of [.25,.5,.75,1])shape("polygon",{points:Array.from({length:5},(_,i)=>point(i,v).join(",")).join(" "),fill:"none",stroke:"#aab3bf","stroke-opacity":".65"});
- axes.forEach((label,i)=>{const p=point(i,1.36),q=point(i,1);shape("line",{x1:180,y1:125,x2:q[0],y2:q[1],stroke:"#cbd5e1"});shape("text",{x:p[0],y:p[1],"text-anchor":"middle","font-size":"11",fill:"currentColor"}).textContent=label;});
- const scale=v=>Math.log1p(Math.max(0,Math.min(100,v)))/Math.log(101);
+ axes.forEach((label,i)=>{const p=point(i,1.27),q=point(i,1);shape("line",{x1:180,y1:125,x2:q[0],y2:q[1],stroke:"#cbd5e1"});shape("text",{x:p[0],y:p[1],"text-anchor":"middle","font-size":"13","font-weight":"650",fill:"currentColor"}).textContent=label;});
+ const scale=v=>1-Math.max(0,Math.min(100,v))/100;
  for(const x of examples.filter(x=>x.v&&(key==="all"||key===x.name))){
  const known=x.v.map((v,i)=>Number.isFinite(v)?point(i,scale(v)):null);
  if(known.every(Boolean))shape("polygon",{points:known.map(p=>p.join(",")).join(" "),fill:x.color,"fill-opacity":".12",stroke:x.color,"stroke-width":"2.5"});
  else {const available=known.filter(Boolean);if(available.length>=3)shape("polygon",{points:available.map(p=>p.join(",")).join(" "),fill:"none",stroke:x.color,"stroke-width":1.8});else if(available.length===2)shape("line",{x1:available[0][0],y1:available[0][1],x2:available[1][0],y2:available[1][1],stroke:x.color,"stroke-width":2});}
- known.forEach((p,i)=>{if(!p)return;shape("circle",{cx:p[0],cy:p[1],r:4,fill:x.color,stroke:"white","stroke-width":1});const t=shape("text",{x:p[0]+6,y:p[1]-6,"font-size":9,fill:x.color});t.textContent=key==="all"?"":x.v[i].toFixed(1);});
+ known.forEach((p,i)=>{if(!p)return;shape("circle",{cx:p[0],cy:p[1],r:4,fill:x.color,stroke:"white","stroke-width":1});const t=shape("text",{x:p[0]+6,y:p[1]-6,"font-size":9,fill:x.color});t.textContent=key==="all"?"":(100-x.v[i]).toFixed(1);});
  }chart.append(svg);};
  for(const key of ["all",...examples.map(x=>x.name)]){const b=node("button","",key==="all"?"전체":"경로 "+key);b.type="button";b.style.cssText="min-height:44px;border:0;border-radius:9px;font-weight:700";b.onclick=()=>{for(const x of tabs.children){const on=x===b;x.setAttribute("aria-pressed",String(on));x.style.background=on?"#2879ef":"#eef3f9";x.style.color=on?"white":"#334155";}drawRadar(key);};tabs.append(b);}
- safety.append(tabs,chart);tabs.firstChild.click();const legend=node("div","");legend.style.cssText="display:flex;justify-content:center;gap:18px";for(const x of examples){const l=node("strong","","● 경로 "+x.name);l.style.color=x.color;legend.append(l);}safety.append(legend,node("p","visual-note",data.mock?"예시 지표":"확보된 위험도 비교"));
+ safety.append(tabs,chart);tabs.firstChild.click();const legend=node("div","");legend.style.cssText="display:flex;justify-content:center;gap:18px";for(const x of examples){const l=node("strong","","● 경로 "+x.name);l.style.color=x.color;legend.append(l);}safety.append(legend,node("p","visual-note",data.mock?"예시 지표":"안전도 비교 · 넓을수록 안전"));
  safety.append(node("h3","","경로별 구간 위험도"),node("p","visual-note","100m 단위 · 확인된 위험도 하한"));
  const keyRow=node("div","segment-risk-key");for(const [label,color] of [["낮음","#16a34a"],["주의","#d97706"],["높음","#dc2626"]]){const k=node("span","",label);k.style.color=color;keyRow.append(k);}safety.append(keyRow);
  for(const [i,r] of data.routes.entries()){

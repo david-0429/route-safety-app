@@ -9,8 +9,11 @@ function routeBadge(i){const b=document.createElement("span");b.textContent=Stri
 function say(t, err) { $("msg").textContent = t; $("msg").className = err ? "err" : ""; }
 function fmtTime(s) { var m = Math.round(s / 60); return m >= 60 ? Math.floor(m / 60) + "시간 " + (m % 60) + "분" : m + "분"; }
 
-var kinds={slope:['급경사','#d97706'],curve:['급커브','#7c3aed'],compound:['급경사·급커브','#b45309'],accident:['사고','#dc4949'],work:['공사','#b45309'],ice:['결빙 취약','#0786b5'],snow:['적설 취약','#7c3aed'],weather:['날씨','#7c3aed'],cctv:['CCTV','#475569'],other:['기타','#64748b']};
+var kinds={historyGeneral:['일반 사고다발지역','#dc4949'],historyTruck:['화물차 사고다발지역','#a33b24'],historyFreezing:['결빙 사고다발지역','#1464a5'],slope:['급경사','#d97706'],curve:['급커브','#7c3aed'],compound:['급경사·급커브','#b45309'],accident:['사고','#dc4949'],work:['공사','#b45309'],ice:['결빙 취약','#0786b5'],snow:['적설 취약','#7c3aed'],weather:['날씨','#7c3aed'],cctv:['CCTV','#475569'],other:['기타','#64748b']};
 var iconPaths={"slope":"<path d=\"M3 19h18V7L3 19Z\"/>","curve":"<path d=\"M5 22V13a6 6 0 0 1 6-6h8M15 3l4 4-4 4M11 22v-8a1 1 0 0 1 1-1h7\"/>","compound":"<path d=\"M2 21 22 8v13H2M5 12V7a4 4 0 0 1 4-4h7m-3-2 3 2-3 3\"/>","snow":"<path d=\"M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M8 4l4 4 4-4M8 20l4-4 4 4\"/>","all":"<path d=\"m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5\"/>","accident":"<path d=\"M12 3 22 21H2ZM12 9v5m0 3v1\"/>","work":"<rect x=\"3\" y=\"6\" width=\"18\" height=\"9\" rx=\"1\"/><path d=\"m4 14 7-7m1 7 7-7M6 15v6m12-6v6\"/>","ice":"<path d=\"M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M8 4l4 4 4-4M8 20l4-4 4 4\"/>","weather":"<path d=\"M5 15a4 4 0 0 1 0-8 6 6 0 0 1 11-1 5 5 0 0 1 2 9ZM8 18l-2 3m7-3-2 3m7-3-2 3\"/>","cctv":"<rect x=\"2\" y=\"6\" width=\"13\" height=\"12\" rx=\"2\"/><path d=\"m15 10 7-4v12l-7-4\"/>","other":"<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v6m0 3v1\"/>"};
+iconPaths.historyGeneral=iconPaths.accident;
+iconPaths.historyTruck='<path d="M2 5h12v12H2zM14 9h4l4 4v4h-8M5 17a2 2 0 1 0 4 0M16 17a2 2 0 1 0 4 0"/>';
+iconPaths.historyFreezing='<path d="M12 2 23 21H1zM12 8v9M8 10l8 5M8 15l8-5"/>';
 function glyph(kind){return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(iconPaths[kind]||iconPaths.other)+'</svg>';}
 const detailDialog=document.getElementById('hazardDialog');
 const detailBody=document.getElementById('hazardBody');
@@ -18,6 +21,7 @@ function detailRow(label,value){const row=document.createElement('div');row.clas
 function openHazard(h){
  document.getElementById('hazardTitle').textContent=h.title||'위험 정보';
  detailBody.replaceChildren();
+ if(h.historical){detailBody.append(detailRow('위치',h.roadName||'위치명 미확인'),detailRow('자료 성격','과거 사고다발지역 · 현재 사고 아님'),detailRow('경로와 거리',Number.isFinite(h.offM)?h.offM+' m':'미확인'));if(!detailDialog.open)detailDialog.showModal();return;}
  if(h.roadEnvironment){detailBody.append(detailRow('출처','경찰청 교통안전정보'),detailRow('출발 후',h.km.toFixed(1)+' km'),detailRow('경로와 거리',h.offM+' m'),detailRow('자료 성격','과거 등록 취약구간 · 현재 위험 및 도로 일치 미확인'));if(!detailDialog.open)detailDialog.showModal();return;}
  if(h.staticInventory){detailBody.append(detailRow('위치',h.title.split(' · ').slice(1).join(' · ')||'이름 미확인'));if(!detailDialog.open)detailDialog.showModal();return;}
  if(h.kind==='cctv'){
@@ -33,7 +37,12 @@ document.getElementById('closeHazard').onclick=()=>detailDialog.close();
 detailDialog.addEventListener('click',e=>{if(e.target===detailDialog){const r=detailDialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)detailDialog.close();}});
 
 var active=new Set(Object.keys(kinds)), markers=new Map(), demo=false;
-function visibleHazards(){return [...(data.routes[sel].hazards||[]),...(data.roadEnvironment?.routes?.[sel]?.hazards||[])].filter(h=>active.has(kinds[h.kind]?h.kind:'other'));}
+function historicalMarkers(route){
+ if(data.mock)return [];
+ const groups=[['historyGeneral',route.accidentHistory?.general],['historyTruck',route.truck],['historyFreezing',route.accidentHistory?.freezing]];
+ return groups.flatMap(([kind,group])=>(['ok','partial'].includes(group?.status)&&Array.isArray(group.matches)?group.matches:[]).filter(m=>Number.isFinite(m.x)&&Number.isFinite(m.y)&&Number.isFinite(m.km)).map(m=>({id:kind+'-'+m.id,kind,x:m.x,y:m.y,km:m.km,offM:m.offM,roadName:m.name||'',title:kinds[kind][0]+(m.name?' · '+m.name:''),detail:'과거 사고 이력 · 현재 사고 아님 · 경로 근접 후보',source:'한국도로교통공단',historical:true})));
+}
+function visibleHazards(){return [...(data.routes[sel].hazards||[]),...historicalMarkers(data.routes[sel]),...(data.roadEnvironment?.routes?.[sel]?.hazards||[])].filter(h=>active.has(kinds[h.kind]?h.kind:'other'));}
 function renderEvents(){
  var filters=$('filters');filters.replaceChildren();
  Object.entries({all:['전체'],...Object.fromEntries(Object.entries(kinds).filter(([k])=>k!=="cctv"))}).forEach(([key,v])=>{

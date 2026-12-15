@@ -79,6 +79,6 @@ export async function getAccidentHistoryForRoutes(routes){
    totalAccidents:info.complete?m.totalAccidents:null,truncated:m.truncated||!info.complete,
    radiusM:200,source:'한국도로교통공단',matchMethod:'representative_point_distance',
    // Keep individual historical locations out of the live-incident map layer.
-   matches:m.matches.map(({id,name,km,offM,accidentCount,fatalities,seriousInjuries,year})=>({id,name,km,offM,accidentCount,fatalities,seriousInjuries,year}))}];
+   matches:m.matches.map(({id,name,x,y,km,offM,accidentCount,fatalities,seriousInjuries,year})=>({id,name,x,y,km,offM,accidentCount,fatalities,seriousInjuries,year}))}];
  })));
 }

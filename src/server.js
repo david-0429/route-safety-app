@@ -125,6 +125,40 @@ app.get('/api/accident-test',async(_req,res)=>{
  res.json(await accidentProbePending);
 });
 
+
+let roadEnvironmentCache, roadEnvironmentPending;
+app.get('/api/road-environment-test', async (_req,res) => {
+  if(config.useMock) return res.json({status:'disabled_in_mock'});
+  if(roadEnvironmentCache && Date.now()-roadEnvironmentCache.time<600000) return res.json(roadEnvironmentCache.value);
+  if(!roadEnvironmentPending) roadEnvironmentPending=(async()=>{
+    const specs=[['slope','DSSP-IF-10006','SAFETYDATA_SLOPE_API_KEY'],['curve','DSSP-IF-10007','SAFETYDATA_CURVE_API_KEY']];
+    const results=await Promise.all(specs.map(async ([name,id,env])=>{
+      const key=process.env[env];
+      if(!key) return {name,id,status:'not_configured'};
+      const start=Date.now();
+      try {
+        const url=new URL('https://www.safetydata.go.kr/V2/api/'+id);
+        url.search=new URLSearchParams({serviceKey:key,pageNo:'1',numOfRows:'5',returnType:'json'});
+        const r=await fetch(url,{signal:AbortSignal.timeout(15000),redirect:'error'});
+        const body=await r.text();
+        let data; try {data=JSON.parse(body);} catch {}
+        // Never expose credentials, including if the upstream echoes them.
+        const redact=s=>String(s).split(key).join('[redacted]').split(encodeURIComponent(key)).join('[redacted]').slice(0,12000);
+        const root=data?.response??data;
+        const payload=root?.body??root;
+        const raw=payload?.items?.item??payload?.items??payload?.data??payload?.list??(Array.isArray(payload)?payload:null);
+        const rows=Array.isArray(raw)?raw:raw&&typeof raw==='object'?[raw]:[];
+        return {name,id,status:!r.ok?'http_error':rows.length?'rows_detected':'response_received_unverified',httpStatus:r.status,contentType:r.headers.get('content-type'),elapsedMs:Date.now()-start,topLevelFields:Object.keys(data??{}).slice(0,40),itemCount:rows.length,fields:Object.keys(rows[0]??{}),sample: redact(JSON.stringify(data??body))};
+      } catch(e) {
+        return {name,id,status:'unavailable',error:e?.name==='TimeoutError'?'timeout':'request_failed',elapsedMs:Date.now()-start};
+      }
+    }));
+    const value={results,checkedAt:new Date().toISOString(),note:'HTTP response and detected rows do not establish API-level success.'};
+    roadEnvironmentCache={time:Date.now(),value};return value;
+  })().finally(()=>{roadEnvironmentPending=null;});
+  res.json(await roadEnvironmentPending);
+});
+
 app.get('/api/map-config',(_req,res)=>res.set('Cache-Control','no-store').json({key:process.env.KAKAO_JS_KEY||null}));
 app.get('/api/auth-config', (_req,res)=>{const url=process.env.SUPABASE_URL||'',key=process.env.SUPABASE_PUBLISHABLE_KEY||'';res.set('Cache-Control','no-store').json(/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url)&&key.startsWith('sb_publishable_')?{url,key}:{url:null,key:null});});
 app.get('/api/health', (_req, res) => res.json({ ok: true, mock: config.useMock }));

@@ -25,3 +25,12 @@ test('missing truck or weather data cannot silently become a real safety score',
  r.environment.sources.truck='koroad_historical_hotspots';r.environment.weather=null;
  assert.equal(experimentalRouteScore(r),null);
 });
+
+test('vehicle selection changes only accident history input',()=>{
+ const r=example(4);r.environment.accidentHistory={general:{status:'ok',count:0}};
+ const heavy=experimentalRouteScore(r,'heavy'),light=experimentalRouteScore(r,'light');
+ assert.ok(light.score>heavy.score);assert.equal(light.accidentSource,'general');
+ for(const key of ['traffic','forecast','winter'])assert.equal(light.points[key],heavy.points[key]);
+ r.environment.sources.truck='unavailable';assert.ok(experimentalRouteScore(r,'light'));assert.equal(experimentalRouteScore(r,'heavy'),null);
+ r.environment.accidentHistory.general.status='partial';assert.equal(experimentalRouteScore(r,'light'),null);
+});

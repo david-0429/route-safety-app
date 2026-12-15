@@ -4,12 +4,14 @@
 // Missing inputs -> no score; never silently substitute demonstration values.
 const clamp=x=>Math.max(0,Math.min(1,x));
 const round=x=>Math.round(x*10)/10;
-export function experimentalRouteScore(route){
+export function experimentalRouteScore(route,vehicleClass='heavy'){
  const e=route?.environment;
  if(!e||e.sources?.traffic!=='kakao'||e.sources?.weather!=='kma_forecast'||
-    e.sources?.winter!=='administrative_inventory'||
-    e.sources?.truck!=='koroad_historical_hotspots')return null;
- const km=route.distanceM/1000,weather=e.weather,winter=e.winter,truck=e.truck;
+    e.sources?.winter!=='administrative_inventory')return null;
+ const heavy=vehicleClass!=='light';
+ const history=heavy?e.truck:e.accidentHistory?.general;
+ if(heavy?e.sources?.truck!=='koroad_historical_hotspots':history?.status!=='ok')return null;
+ const km=route.distanceM/1000,weather=e.weather,winter=e.winter,truck=history;
  const traffic=e.traffic;
  if(!Number.isFinite(km)||km<=0||!weather||!winter||!truck||
    !Number.isFinite(truck.count)||!Number.isFinite(winter.counts?.ice)||
@@ -27,5 +29,5 @@ export function experimentalRouteScore(route){
  const truckFactor=clamp(1-Math.exp(-truck.count/(km*.08)));
  const factors={traffic:round(trafficFactor*100),forecast:round(weatherFactor*100),winter:round(winterFactor*100),truck:round(truckFactor*100)};
  const points={traffic:round(25*trafficFactor),forecast:round(20*weatherFactor),winter:round(20*winterFactor),truck:round(35*truckFactor)};
- return {score:Math.round(100-(25*trafficFactor+20*weatherFactor+20*winterFactor+35*truckFactor)),status:'experimental',factors,points,version:'comparative-prototype-v1',validated:false};
+ return {score:Math.round(100-(25*trafficFactor+20*weatherFactor+20*winterFactor+35*truckFactor)),status:'experimental',factors,points,version:'comparative-prototype-v1',accidentSource:heavy?'truck':'general',validated:false};
 }

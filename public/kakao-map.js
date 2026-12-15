@@ -27,6 +27,6 @@ latLngBounds(p){return p;},
 control(){return {addTo(map){const el=this.onAdd(map);el.style.position='absolute';el.style.right='12px';el.style.bottom='35px';el.style.zIndex='10';document.getElementById('map').append(el);return this;}};},
 DomUtil:{create(tag,cls){const el=document.createElement(tag);el.className=cls;return el;}},DomEvent:{disableClickPropagation(el){el.addEventListener('click',e=>e.stopPropagation());}}
 };
-const app=document.createElement('script');app.src='/app.js';document.head.append(app);
+const app=document.createElement('script');app.src='/app.js';const model=document.createElement('script');model.src='/safety-model.js';model.onload=model.onerror=()=>document.head.append(app);document.head.append(model);
 }catch{const msg=document.getElementById('msg');if(msg)msg.textContent='카카오 지도 초기화 실패. 새로고침하거나 키 설정을 확인해 주세요.';}
 })();

@@ -180,4 +180,54 @@ router.get('/road-environment-match-test',async(_req,res)=>{
  res.json(await roadTestPending);
 });
 
+let riskRouteCache,riskRoutePending;
+router.get('/road-risk-route-test',async(_req,res)=>{
+ if(config.useMock)return res.json({status:'disabled_in_mock'});
+ const key=process.env.KOROAD_RISK_API_KEY;
+ if(!key)return res.json({status:'not_configured'});
+ if(riskRouteCache&&Date.now()-riskRouteCache.time<600000)return res.json(riskRouteCache.value);
+ if(!riskRoutePending)riskRoutePending=(async()=>{
+ const results=[];let calls=0;
+ for(const [from,to] of [['서울역','강남역'],['서울역','수원역']]){
+ try{
+ const [a,b]=await Promise.all([geocode(from),geocode(to)]);
+ const routes=await getRoutes(a,b);
+ for(const r of routes.slice(0,2)){
+ const p=r.path;
+ if(!Array.isArray(p)||p.length<2||!p.every(v=>Array.isArray(v)&&v.length===2&&v.every(Number.isFinite)&&v[0]>=124&&v[0]<=132&&v[1]>=33&&v[1]<=39)){results.push({from,to,status:'invalid_path'});continue;}
+ const chunks=[];let chunk=[];
+ const wkt=c=>'LineString('+c.map(v=>v.join(' ')).join(',')+')';
+ for(const v of p){if(chunk.length>=2&&wkt([...chunk,v]).length>3800){chunks.push(chunk);chunk=[chunk.at(-1)];}chunk.push(v);}
+ if(chunk.length>=2)chunks.push(chunk);
+ const items=new Map(),errors=[];let completed=0;const start=Date.now();
+ for(const [i,c] of chunks.entries()){
+ let received=0,total=null;
+ try{for(let page=1;page<=20;page++){
+ if(calls>=60)throw Error('test_call_budget');
+ calls++;
+ const u=new URL('https://apis.data.go.kr/B552061/roadDgdgrLink/getRestRoadDgdgrLink');
+ u.search=new URLSearchParams({ServiceKey:key,searchLineString:wkt(c),vhctyCd:'01',type:'json',numOfRows:'100',pageNo:String(page)});
+ const response=await fetch(u,{signal:AbortSignal.timeout(15000),redirect:'error'});
+ if(!response.ok)throw Error('http_'+response.status);
+ const d=await response.json();
+ if(String(d.resultCode)!=='00')throw Error('api_result_error');
+ const n=Number(d.totalCount),raw=d.items?.item,rows=Array.isArray(raw)?raw:raw?[raw]:[];
+ if(!Number.isSafeInteger(n)||n<0||(total!==null&&total!==n)||Number(d.pageNo)!==page)throw Error('pagination_error');
+ total=n;received+=rows.length;
+ for(const x of rows){if(typeof x.line_string!=='string')throw Error('invalid_geometry');items.set(x.line_string,x);}
+ if(received===total){completed++;break;}
+ if(!rows.length||received>total||page===20)throw Error('incomplete_page');
+ }}catch(e){errors.push({chunk:i,error:e.message==='test_call_budget'?'test_call_budget':e.name==='TimeoutError'?'timeout':'request_or_data_error'});}
+ }
+ const rows=[...items.values()],grades={},values=[];
+ for(const x of rows){const g=String(x.anals_grd??'unknown');grades[g]=(grades[g]||0)+1;if(x.anals_value!=null&&String(x.anals_value).trim()!==''&&Number.isFinite(Number(x.anals_value)))values.push(Number(x.anals_value));}
+ results.push({from,to,distanceM:r.distanceM,vertexCount:p.length,chunks:chunks.length,completedChunks:completed,status:completed===chunks.length?'complete':'partial',uniqueSegments:rows.length,grades,valueRange:values.length?[Math.min(...values),Math.max(...values)]:null,elapsedMs:Date.now()-start,errors,sample:rows.slice(0,3)});
+ }
+ }catch{results.push({from,to,status:'route_unavailable'});}
+ }
+ const value={status:results.length&&results.every(r=>r.status==='complete')?'ok':'partial',calls,results,checkedAt:new Date().toISOString(),note:'Unweighted segment counts; not route coverage or validated safety scores.'};riskRouteCache={time:Date.now(),value};return value;
+ })().finally(()=>{riskRoutePending=null;});
+ res.json(await riskRoutePending);
+});
+
 export default router;

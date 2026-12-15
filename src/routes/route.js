@@ -1,4 +1,3 @@
-import {roadRiskForRoute} from '../services/roadRisk.js';
 import { loadRoadEnvironment, matchRoadEnvironment } from '../services/roadEnvironment.js';
 import { inventory } from '../services/winter-inventory.js';
 import { matchWinterRoute } from '../services/winter-route.js';
@@ -54,13 +53,6 @@ function startRoadEnvironment(id,routes){
   job.value={status:'ready',routes:results};
  }).catch(()=>{job.value={status:'unavailable'};});
 }
-const riskJobs=new Map();
-router.get('/road-risk/:id',(req,res)=>{const j=riskJobs.get(req.params.id);res.set('Cache-Control','no-store');res.json(j&&j.until>Date.now()?j.value:{status:'unavailable'});});
-function startRoadRisk(id,routes){
- if(riskJobs.size>=64)riskJobs.delete(riskJobs.keys().next().value);
- const j={until:Date.now()+600000,value:{status:'pending'}};riskJobs.set(id,j);
- Promise.all(routes.map(r=>roadRiskForRoute(r.path).catch(()=>({status:'unavailable'})))).then(results=>{j.value={status:'ready',routes:results};}).catch(()=>{j.value={status:'unavailable'};});
-}
 const cache = new Map(); // key -> { expires, value }
 
 const geocode = (q) => (config.useMock ? mockGeocode(q) : realGeocode(q));
@@ -111,7 +103,6 @@ router.get('/route', async (req, res, next) => {
     const progressive=req.query.progressive==='1'&&!demo;
     const analysisId=randomUUID();
     if(progressive)startRoadEnvironment(analysisId,routes);
-    if(progressive&&!demo)startRoadRisk(analysisId,routes);
     const analyze=async()=>{
     // Route-specific KMA forecast: sample up to three positions at their estimated passage times.
     // The forecast is point/grid based, not road-surface observations.

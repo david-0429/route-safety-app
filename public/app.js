@@ -9,8 +9,11 @@ function routeBadge(i){const b=document.createElement("span");b.textContent=Stri
 function say(t, err) { $("msg").textContent = t; $("msg").className = err ? "err" : ""; }
 function fmtTime(s) { var m = Math.round(s / 60); return m >= 60 ? Math.floor(m / 60) + "시간 " + (m % 60) + "분" : m + "분"; }
 
-var kinds={accident:['사고','#dc4949'],work:['공사','#b45309'],ice:['결빙 취약','#0786b5'],snow:['적설 취약','#7c3aed'],weather:['날씨','#7c3aed'],cctv:['CCTV','#475569'],other:['기타','#64748b']};
+var kinds={slope:['급경사','#475569'],curve:['급커브','#475569'],compound:['복합 위험','#475569'],accident:['사고','#dc4949'],work:['공사','#b45309'],ice:['결빙 취약','#0786b5'],snow:['적설 취약','#7c3aed'],weather:['날씨','#7c3aed'],cctv:['CCTV','#475569'],other:['기타','#64748b']};
 var iconPaths={"snow":"<path d=\"M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M8 4l4 4 4-4M8 20l4-4 4 4\"/>","all":"<path d=\"m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5\"/>","accident":"<path d=\"M12 3 22 21H2ZM12 9v5m0 3v1\"/>","work":"<rect x=\"3\" y=\"6\" width=\"18\" height=\"9\" rx=\"1\"/><path d=\"m4 14 7-7m1 7 7-7M6 15v6m12-6v6\"/>","ice":"<path d=\"M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M8 4l4 4 4-4M8 20l4-4 4 4\"/>","weather":"<path d=\"M5 15a4 4 0 0 1 0-8 6 6 0 0 1 11-1 5 5 0 0 1 2 9ZM8 18l-2 3m7-3-2 3m7-3-2 3\"/>","cctv":"<rect x=\"2\" y=\"6\" width=\"13\" height=\"12\" rx=\"2\"/><path d=\"m15 10 7-4v12l-7-4\"/>","other":"<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v6m0 3v1\"/>"};
+iconPaths.slope='<path d="M3 6h6l6 12h6m-5-5v5l5-1"/>';
+iconPaths.curve='<path d="M5 20v-8a7 7 0 0 1 7-7h7m-4-3 4 3-4 3"/>';
+iconPaths.compound='<path d="m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/>';
 function glyph(kind){return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(iconPaths[kind]||iconPaths.other)+'</svg>';}
 const detailDialog=document.getElementById('hazardDialog');
 const detailBody=document.getElementById('hazardBody');
@@ -32,7 +35,11 @@ document.getElementById('closeHazard').onclick=()=>detailDialog.close();
 detailDialog.addEventListener('click',e=>{if(e.target===detailDialog){const r=detailDialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)detailDialog.close();}});
 
 var active=new Set(Object.keys(kinds)), markers=new Map(), demo=false;
-function visibleHazards(){return (data.routes[sel].hazards||[]).filter(h=>active.has(kinds[h.kind]?h.kind:'other'));}
+function visibleHazards(){
+ const hs=(data?.routes?.[sel]?.hazards||[]);
+ if(category==='traffic'||category==='map')return [];
+ return hs.filter(h=>active.has(kinds[h.kind]?h.kind:'other')&&(category==='cctv'?h.kind==='cctv':h.kind!=='cctv'));
+}
 function renderEvents(){
  var filters=$('filters');filters.replaceChildren();
  Object.entries({all:['전체'],...Object.fromEntries(Object.entries(kinds).filter(([k])=>k!=="cctv"))}).forEach(([key,v])=>{
@@ -81,19 +88,27 @@ function draw(fit=true) {
       .bindTooltip(Object.assign(document.createElement("span"), {textContent:e[0].name})).addTo(layer);
   });
   var pts = data.routes[sel].path.map(function (p) { return [p[1], p[0]]; });
-  const displayed=visibleHazards();
-  displayed.forEach(h=>{
-   if(h.staticInventory){
-    const color=h.kind==="ice"?"#0786b5":"#7c3aed";
-    const node=document.createElement("div");node.style.cssText="padding:8px 12px;font-size:12px;max-width:180px;white-space:normal";node.textContent=h.title.split(" · ").slice(1).join(" · ")||"위치 이름 미확인";
-    const marker=L.marker([h.y,h.x],{icon:L.divIcon({className:"winter-dot",html:'<span style="display:flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;background:'+color+';color:white;border:1px solid white;box-sizing:border-box;box-shadow:0 1px 2px #0002">'+glyph(h.kind).replace('width="22" height="22"','width="13" height="13"')+'</span>',iconSize:[19,19],iconAnchor:[9,9]}),title:h.title}).bindPopup(node).addTo(layer);
-    markers.set(h.id,marker);return;
-   }
-   var color=(kinds[h.kind]||kinds.other)[1];
-   var node=document.createElement('div');node.textContent=h.title+' · '+h.detail;const more=document.createElement('button');more.className='popup-detail';more.textContent='상세 보기';more.onclick=()=>openHazard(h);node.append(document.createElement('br'),more);
-   var marker=L.marker([h.y,h.x],{icon:L.divIcon({className:'hazard-pin',html:'<span style="background:'+color+'">'+glyph(h.kind)+'</span>',iconSize:[36,42],iconAnchor:[18,40],popupAnchor:[0,-36]}),title:h.title,alt:h.title}).bindPopup(node).addTo(layer);
-   markers.set(h.id,marker);
-  });
+  const displayed=visibleHazards().filter(h=>Number.isFinite(h.x)&&Number.isFinite(h.y));
+  const zoom=map.getZoom(),pixelDegrees=360/(256*Math.pow(2,zoom));
+  const dx=pixelDegrees*42,dy=dx*Math.cos((data.from?.y||37)*Math.PI/180);
+  const clusters=new Map();
+  for(const h of displayed){
+   const key=zoom>=16?String(h.id):Math.round(h.x/dx)+':'+Math.round(h.y/dy);
+   if(!clusters.has(key))clusters.set(key,[]);
+   clusters.get(key).push(h);
+  }
+  for(const hs of clusters.values()){
+   const h=hs[0],multiple=hs.length>1;
+   const x=multiple?hs.reduce((n,p)=>n+p.x,0)/hs.length:h.x;
+   const y=multiple?hs.reduce((n,p)=>n+p.y,0)/hs.length:h.y;
+   const label=multiple?hs.length+'개 위험정보':h.title;
+   const html=multiple?'<span class="safety-hazard-cluster">'+hs.length+'</span>':'<span class="safety-hazard-icon">'+glyph(h.kind)+'</span>';
+   const popup=document.createElement('div');popup.className='safety-hazard-peek';
+   if(!multiple){const symbol=document.createElement('span');symbol.innerHTML=glyph(h.kind);popup.append(symbol);}
+   const content=document.createElement('span');content.textContent=multiple?label:h.title+(Number.isFinite(h.km)?' · '+h.km.toFixed(1)+'km':'');popup.append(content);
+   const marker=L.marker([y,x],{icon:L.divIcon({className:'',html,iconSize:[30,30],iconAnchor:[15,15]}),title:label}).bindPopup(popup).addTo(layer);
+   for(const item of hs)markers.set(item.id,marker);
+  }
   if(fit){const mobile=matchMedia("(max-width:760px)").matches;const top=mobile?Math.max(110,($("searchSummary").getBoundingClientRect().bottom||document.querySelector(".sidebar .bar").getBoundingClientRect().bottom)+20):30;const bottom=mobile?Math.min($("routeSheet").getBoundingClientRect().height,innerHeight*.45)+30:30;map.fitBounds(L.latLngBounds(pts),{paddingTopLeft:[30,top],paddingBottomRight:[30,bottom]});}
 }
 

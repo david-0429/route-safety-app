@@ -159,6 +159,64 @@ app.get('/api/road-environment-test', async (_req,res) => {
   res.json(await roadEnvironmentPending);
 });
 
+
+let roadAuditCache, roadAuditPending;
+app.get('/api/road-environment-audit',async (_req,res)=>{
+ if(config.useMock)return res.json({status:'disabled_in_mock'});
+ if(roadAuditCache&&Date.now()-roadAuditCache.time<86400000)return res.json(roadAuditCache.value);
+ if(!roadAuditPending)roadAuditPending=(async()=>{
+ const specs=[['slope','DSSP-IF-10006','SAFETYDATA_SLOPE_API_KEY'],['curve','DSSP-IF-10007','SAFETYDATA_CURVE_API_KEY']];
+ const datasets=await Promise.all(specs.map(async ([name,id,env])=>{
+ const key=process.env[env], rows=[];let total=null,pages=0, status='partial';
+ if(!key)return {name,status:'not_configured',rows,total,pages};
+ try{
+ for(let page=1;page<=50;page++){
+ const u=new URL('https://www.safetydata.go.kr/V2/api/'+id);
+ u.search=new URLSearchParams({serviceKey:key,pageNo:String(page),numOfRows:'100',returnType:'json'});
+ const r=await fetch(u,{signal:AbortSignal.timeout(15000),redirect:'error'});
+ if(!r.ok){status='http_error';break;}
+ const d=await r.json();
+ if(String(d.header?.resultCode)!=='00'||!Array.isArray(d.body)){status='api_error';break;}
+ const n=Number(d.totalCount);
+ if(!Number.isSafeInteger(n)||n<0|| (total!==null&&total!==n)){status='inconsistent_total';break;}
+ total=n;
+ if(Number(d.pageNo)!==page){status='unexpected_page';break;}
+ pages++;
+ if(!d.body.length&&rows.length<total){status='empty_page';break;}
+ rows.push(...d.body);
+ if(rows.length>=total){status=rows.length===total?'complete':'inconsistent_count';break;}
+ }
+ }catch{status='request_failed';}
+ return {name,status,rows,total,pages};
+ }));
+ const summarize=({name,status,rows,total,pages})=>{
+ const regions={},geometry={},years={},ids=new Set();let duplicateIds=0,missingIds=0,validCoordinates=0,missingLinks=0,invalidDates=0,validGeometry=0;
+ for(const x of rows){
+ const id=x.SFTY_DTIN_ID;if(!id)missingIds++;else if(ids.has(id))duplicateIds++;else ids.add(id);
+ const lon=Number(x.LOT),lat=Number(x.LAT);
+ if(x.LOT!=null&&x.LAT!=null&&lon>=124&&lon<=132&&lat>=33&&lat<=39)validCoordinates++;
+ if(!x.RLTN_LNK_ID)missingLinks++;
+ const region=String(x.ROAD_NM_ADDR||x.LOTNO_ADDR||'unknown').trim().split(/\s+/)[0];
+ const safeRegion=/^[가-힣]{2,12}$/.test(region)?region:'unknown';regions[safeRegion]=(regions[safeRegion]||0)+1;
+ const w=String(x.SHOT_INFO_WLLKNTXT||'').trim(),kind=w.match(/^(POINT|LINESTRING|LINE|POLYGON|MULTILINESTRING|MULTIPOLYGON)\s*\(/i)?.[1]?.toUpperCase()||'unknown';
+ geometry[kind]=(geometry[kind]||0)+1;
+ const pairs=[...w.matchAll(/(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/g)];
+ if(kind!=='unknown'&&pairs.length>=(kind==='POINT'?1:2)&&pairs.every(m=>Number(m[1])>=124&&Number(m[1])<=132&&Number(m[2])>=33&&Number(m[2])<=39))validGeometry++;
+ const raw=String(x.DTIN_CRTR_YMD??'').trim();let year=null;
+ if(/^\d{8}$/.test(raw)&&Number(raw.slice(0,4))>=1900&&Number(raw.slice(0,4))<=2100)year=raw.slice(0,4);
+ else if(/^\d{5}(\.\d+)?$/.test(raw)&&Number(raw)>=20000&&Number(raw)<=80000)year=String(new Date(Date.UTC(1899,11,30)+Number(raw)*86400000).getUTCFullYear());
+ if(year)years[year]=(years[year]||0)+1;else invalidDates++;
+ }
+ return {name,status,total,received:rows.length,pages,uniqueIds:ids.size,duplicateIds,missingIds,validCoordinates,missingLinks,geometry,validGeometry,regions,years,invalidDates};
+ };
+ const a=new Set(datasets[0].rows.map(x=>x.SFTY_DTIN_ID).filter(Boolean));
+ const b=new Set(datasets[1].rows.map(x=>x.SFTY_DTIN_ID).filter(Boolean));
+ const value={results:datasets.map(summarize),sharedIds:[...a].filter(x=>b.has(x)).length,checkedAt:new Date().toISOString(),notes:['Coordinate check uses approximate Korea bounding box; geometry check is preliminary, not full WKT validation.','Numeric dates interpreted as Excel serial dates; confirm source specification.','Shared IDs do not detect all overlapping road segments.']};
+ roadAuditCache={time:Date.now(),value};return value;
+ })().finally(()=>{roadAuditPending=null;});
+ res.json(await roadAuditPending);
+});
+
 app.get('/api/map-config',(_req,res)=>res.set('Cache-Control','no-store').json({key:process.env.KAKAO_JS_KEY||null}));
 app.get('/api/auth-config', (_req,res)=>{const url=process.env.SUPABASE_URL||'',key=process.env.SUPABASE_PUBLISHABLE_KEY||'';res.set('Cache-Control','no-store').json(/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url)&&key.startsWith('sb_publishable_')?{url,key}:{url:null,key:null});});
 app.get('/api/health', (_req, res) => res.json({ ok: true, mock: config.useMock }));

@@ -1,3 +1,4 @@
+import {scoreRoute} from './safety-model.js';
 var $ = function (id) { return document.getElementById(id); };
 var map = L.map("map",{zoomControl:false}).setView([37.4, 127.1], 10);
 
@@ -180,12 +181,12 @@ async function loadRoadEnvironmentInfo(j){
    if(!response.ok)throw Error();
    const result=await response.json();
    if(data!==j)return;
-   if(result.status==='ready'&&Array.isArray(result.routes)&&result.routes.length===j.routes.length){j.roadEnvironment=result;draw(false);renderEvents();refreshRoadEnvironmentTiles();return;}
+   if(result.status==='ready'&&Array.isArray(result.routes)&&result.routes.length===j.routes.length){j.roadEnvironment=result;updateSafetyScores(j);draw(false);renderList();return;}
    if(result.status!=='pending')break;
    await new Promise(resolve=>setTimeout(resolve,2500));
   }
  }catch{}
- if(data===j){j.roadEnvironment={status:'unavailable'};refreshRoadEnvironmentTiles();}
+ if(data===j){j.roadEnvironment={status:'unavailable'};updateSafetyScores(j);renderList();}
 }
 function refreshRoadEnvironmentTiles(){
  for(const el of document.querySelectorAll('[data-road-risk]')){const v=data?.roadRisk?.routes?.[sel];el.textContent=v?.status==='not_configured'?'API 설정 필요':v?.status==='ok'||v?.status==='partial'?(v.status==='partial'?'일부 · ':'')+(v.max==null?'반환 구간 없음':v.min===v.max?String(v.max):v.min+' ~ '+v.max):v?.status==='unavailable'||data?.roadRisk?.status==='unavailable'?'미수신':data?.mock?'미제공':'분석 중';}
@@ -202,7 +203,7 @@ async function loadRouteAnalysis(j){
   const full=await response.json();
   if(data!==j)return;
   if(!Array.isArray(full.routes)||full.routes.length!==j.routes.length)throw Error('invalid analysis');
-  Object.assign(j,full,{analysisStatus:'complete'});
+  Object.assign(j,full,{analysisStatus:'complete'});updateSafetyScores(j);
   j.ai={status:'loading'};
   draw(false);renderList();
   say('');
@@ -290,7 +291,9 @@ function renderCategories(){const route=data?.routes?.[sel];$("categoryEmpty").h
 document.querySelector("#bottomNav [data-category=traffic]").style.display="none";document.querySelector("#bottomNav").style.gridTemplateColumns="repeat(4,minmax(0,1fr))";const compareButton=document.querySelector("#bottomNav [data-category=safety]");compareButton.querySelector("span").textContent="경로 비교";document.querySelector("#bottomNav").append(compareButton);document.querySelectorAll("#bottomNav button").forEach(b=>b.onclick=()=>showCategory(b.dataset.category));$("categoryBack").onclick=()=>showCategory("map");showCategory("map");
 
 
+function updateSafetyScores(j){if(j.mock||j.analysisStatus!=='complete')return;for(const [i,r] of j.routes.entries()){const result=scoreRoute(r,j.roadEnvironment?.routes?.[i]);if(result){r.safety={...r.safety,...result};r.environment.score=result.score;}}}
 function renderAnalysis(){
+ updateSafetyScores(data);
  const r=data.routes[sel],hs=r.hazards||[],ss=r.trafficSegments||[],mock=data.mock||data.temporaryRisk,env=r.environment||{},weather=env.weather,road=env.road;
  const node=(tag,cls,t)=>{const e=document.createElement(tag);e.className=cls;if(t!==undefined)e.textContent=t;return e;};
  const km=n=>Number.isFinite(n)?(n/1000).toFixed(1)+" km":"—";
@@ -311,12 +314,12 @@ function renderAnalysis(){
  const routeLabel=i=>"경로 "+String.fromCharCode(65+i);
  const palette=routeColors;
 
- const examples=data.routes.map((x,i)=>({name:String.fromCharCode(65+i),score:x.environment?.score??null,time:fmtTime(x.trafficDurationS??x.durationS),dist:(x.distanceM/1000).toFixed(1),color:palette[i%palette.length],v:x.safety?.categoryScores??null,summary:aiLine(i)}));
+ const examples=data.routes.map((x,i)=>({name:String.fromCharCode(65+i),score:x.safety?.score??null,coverage:x.safety?.coverage,range:x.safety?.range,time:fmtTime(x.trafficDurationS??x.durationS),dist:(x.distanceM/1000).toFixed(1),color:palette[i%palette.length],v:x.safety?.categoryScores??null,summary:aiLine(i)}));
  const axes=["사고 이력","도로 구조·취약성","기상 조건","실시간 교통","도로위험지수"],icons=["accident","slope","weather","all","other"];
  {
  safety.append(node("p","visual-note",data.mock?"안전지표 · 예시":"경로별 종합 참고지표 (시범)"));
  const cards=node("div","visual-grid comparison-cards");cards.style.cssText="grid-template-columns:repeat("+Math.min(3,examples.length)+",minmax(0,1fr));gap:7px";
- for(const x of examples){const c=node("div","visual-tile");c.style.cssText="display:flex;flex-direction:column;align-items:center;text-align:center;gap:7px;padding:12px 4px;border:1px solid #e2e8f0;background:white;min-width:0";const g=node("div","visual-ring");g.style.cssText="width: min(100%,110px);height:auto;aspect-ratio:1;--progress:"+(x.score??0)+"%;--tone:"+x.color;g.append(node("strong","",String(x.score??"—")));const title=node("strong","","경로 "+x.name);title.style.color=x.color;title.textContent="";title.append(routeBadge(examples.indexOf(x)));c.append(title,g,node("strong","visual-value",x.time),node("small","",x.dist+" km"),aiInsightCard(x.summary,true));cards.append(c);}safety.append(cards);const strips=node("section","");strips.append(node("h3","","구간별 안전도"));for(const [i,x] of examples.entries()){const row=node("div","");row.style.cssText="margin:12px 0";row.append(node("strong","","경로 "+x.name));const line=node("div","");line.style.cssText="display:flex;height:9px;border-radius:8px;overflow:hidden;background:#aab3bf;margin:8px 0";const segments=data.routes[i].safety?.segments||[];for(const seg of segments){if(!Number.isFinite(seg.lengthM)||seg.lengthM<=0)continue;const b=node("span","");const v=seg.score;b.style.flex=String(seg.lengthM);b.style.background=!Number.isFinite(v)?"#aab3bf":v>=80?"#259b79":v>=60?"#b4bf42":v>=40?"#e9ac37":v>=25?"#e77b36":"#dc4848";line.append(b);}row.append(line,node("p","visual-note",segments.length?"출발 → 도착":"출발 → 도착 · 구간 점수 산출 대기"));strips.append(row);}safety.append(strips,node("p","visual-note","회색: 구간 안전도 미산출"));
+ for(const x of examples){const c=node("div","visual-tile");c.style.cssText="display:flex;flex-direction:column;align-items:center;text-align:center;gap:7px;padding:12px 4px;border:1px solid #e2e8f0;background:white;min-width:0";const g=node("div","visual-ring");g.style.cssText="width: min(100%,110px);height:auto;aspect-ratio:1;--progress:"+(x.score??0)+"%;--tone:"+x.color;g.append(node("strong","",String(x.score??"—")));const title=node("strong","","경로 "+x.name);title.style.color=x.color;title.textContent="";title.append(routeBadge(examples.indexOf(x)));c.append(title,g,node("small","",Number.isFinite(x.coverage)?"확보 "+x.coverage+"% · "+x.range.join("~")+"점":"산출 대기"),node("strong","visual-value",x.time),node("small","",x.dist+" km"),aiInsightCard(x.summary,true));cards.append(c);}safety.append(cards);const strips=node("section","");strips.append(node("h3","","구간별 안전도"));for(const [i,x] of examples.entries()){const row=node("div","");row.style.cssText="margin:12px 0";row.append(node("strong","","경로 "+x.name));const line=node("div","");line.style.cssText="display:flex;height:9px;border-radius:8px;overflow:hidden;background:#aab3bf;margin:8px 0";const segments=data.routes[i].safety?.segments||[];for(const seg of segments){if(!Number.isFinite(seg.lengthM)||seg.lengthM<=0)continue;const b=node("span","");const v=seg.score;b.style.flex=String(seg.lengthM);b.style.background=!Number.isFinite(v)?"#aab3bf":v>=80?"#259b79":v>=60?"#b4bf42":v>=40?"#e9ac37":v>=25?"#e77b36":"#dc4848";line.append(b);}row.append(line,node("p","visual-note",segments.length?"출발 → 도착":"출발 → 도착 · 구간 점수 산출 대기"));strips.append(row);}safety.append(strips,node("p","visual-note","회색: 구간 안전도 미산출"));
  safety.append(node("p","visual-note",data.mock?"예시 점수":data.routes.some(x=>x.safety?.indicator)?"실제 수신값 기반 시범 비교 · 사고 확률 아님":"일부 데이터 미수신 · 점수 보류"),node("h3","","경로별 위험 프로파일"));
  const ns="http://www.w3.org/2000/svg",tabs=node("div","visual-grid"),chart=node("div","");
  tabs.style.cssText="grid-template-columns:repeat("+Math.min(4,examples.length+1)+",minmax(0,1fr));gap:6px";chart.style.cssText="max-width:440px;margin:10px auto";
@@ -326,7 +329,7 @@ function renderAnalysis(){
  axes.forEach((label,i)=>{const p=point(i,1.36),q=point(i,1);shape("line",{x1:180,y1:125,x2:q[0],y2:q[1],stroke:"#cbd5e1"});shape("text",{x:p[0],y:p[1],"text-anchor":"middle","font-size":"11",fill:"currentColor"}).textContent=label;});
  for(const x of examples.filter(x=>x.v&&(key==="all"||key===x.name))){if(x.v.every(Number.isFinite))shape("polygon",{points:x.v.map((v,i)=>point(i,v/100).join(",")).join(" "),fill:x.color,"fill-opacity":".12",stroke:x.color,"stroke-width":"2.5"});x.v.forEach((v,i)=>{if(!Number.isFinite(v))return;const p=point(i,v/100);shape("circle",{cx:p[0],cy:p[1],r:3.5,fill:x.color});});}chart.append(svg);};
  for(const key of ["all",...examples.map(x=>x.name)]){const b=node("button","",key==="all"?"전체":"경로 "+key);b.type="button";b.style.cssText="min-height:44px;border:0;border-radius:9px;font-weight:700";b.onclick=()=>{for(const x of tabs.children){const on=x===b;x.setAttribute("aria-pressed",String(on));x.style.background=on?"#2879ef":"#eef3f9";x.style.color=on?"white":"#334155";}drawRadar(key);};tabs.append(b);}
- safety.append(tabs,chart);tabs.firstChild.click();const legend=node("div","");legend.style.cssText="display:flex;justify-content:center;gap:18px";for(const x of examples){const l=node("strong","","● 경로 "+x.name);l.style.color=x.color;legend.append(l);}safety.append(legend,node("p","visual-note",data.mock?"예시 지표":"새 평가 기준 · 세부 점수 산출 모델 적용 전에는 빈 축으로 표시"),node("h3","","주행 요소별 비교 분석"));
+ safety.append(tabs,chart);tabs.firstChild.click();const legend=node("div","");legend.style.cssText="display:flex;justify-content:center;gap:18px";for(const x of examples){const l=node("strong","","● 경로 "+x.name);l.style.color=x.color;legend.append(l);}safety.append(legend,node("p","visual-note",data.mock?"예시 지표":"시범 안전도 · 바깥쪽일수록 높은 점수 · 미확보 축은 공란"),node("h3","","주행 요소별 비교 분석"));
  axes.forEach((label,i)=>{const card=node("div","visual-tile");card.style.cssText="display:block;margin:12px 0;padding:14px";const head=node("div","");head.style.cssText="display:flex;align-items:center;gap:8px;margin-bottom:12px";const icon=node("span","");icon.innerHTML=glyph(icons[i]);head.append(icon,node("strong","",label));card.append(head);
  for(const x of examples){const row=node("div","");row.style.cssText="display:grid;grid-template-columns:24px minmax(0,1fr) 34px;align-items:center;gap:10px;margin:9px 0";const name=node("strong","",x.name);name.style.color=x.color;const track=node("div","");track.style.cssText="height:12px;background:#e8edf4;border-radius:8px;overflow:hidden";const fill=node("div","");fill.style.cssText="height:100%;border-radius:8px;width:"+(x.v?.[i]??0)+"%;background:"+x.color;track.append(fill);row.append(name,track,node("strong","",Number.isFinite(x.v?.[i])?x.v[i].toFixed(1):"—"));card.append(row);}
  card.append(node("p","visual-note",mock?"예시":"— 는 미산출 또는 미확보"));safety.append(card);});

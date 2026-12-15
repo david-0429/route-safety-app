@@ -54,7 +54,7 @@ function drawHazardMarkers(){
  if(!data)return;
  map.closeHazardPopup();hazardLayer.clearLayers();markers.clear();
  const groups=[];
- const zoom=map.getZoom(),radius=zoom<=12?76:zoom<=14?56:zoom<=16?38:24;
+ const zoom=map.getZoom(),radius=zoom<=12?52:zoom<=14?36:zoom<=16?24:20;
  for(const h of visibleHazards()){
   if(!Number.isFinite(h.x)||!Number.isFinite(h.y))continue;
   const p=map.project([h.y,h.x]);
@@ -62,7 +62,7 @@ function drawHazardMarkers(){
   if(g)g.items.push(h);else groups.push({p,items:[h]});
  }
  for(const g of groups){
-  const h=g.items[0],multiple=g.items.length>1,overview=zoom<=14,color=multiple||overview?'#475569':(kinds[h.kind]||kinds.other)[1];
+  const h=g.items[0],multiple=g.items.length>1,overview=false,color=multiple||overview?'#475569':(kinds[h.kind]||kinds.other)[1];
   const html='<span style="display:flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;background:'+color+';color:white;border:1px solid white;box-sizing:border-box;font:700 10px sans-serif;box-shadow:0 1px 2px #0002">'+(multiple||overview?g.items.length:glyph(h.kind).replace('width="22" height="22"','width="13" height="13"'))+'</span>';
   const marker=L.marker([h.y,h.x],{icon:L.divIcon({className:'winter-dot',html,iconSize:[19,19],iconAnchor:[9,9]}),title:multiple?'위험 정보 '+g.items.length+'곳':h.title}).addTo(hazardLayer);
   const popup=document.createElement('div');popup.className='compact-hazard-popup';
@@ -217,7 +217,7 @@ async function search(record=false) {
     if (j.mock) notes.unshift("데모 모드 · 실제 운전 판단 금지");
     say("");
     if(j.analysisId){loadRouteAnalysis(j);loadRoadEnvironmentInfo(j);}
-  } catch (e) { say(e.message, true); }
+  } catch (e) { say(String(e.message).replace(/카카오\s*경로를 찾을 수 없어요\.?/g,'경로를 찾을 수 없어요.'), true); }
   $("go").disabled = false;
 }
 $("mode").style.display="none";

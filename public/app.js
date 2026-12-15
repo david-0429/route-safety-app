@@ -312,6 +312,7 @@ function renderAnalysis(){
  const panel=(id,title)=>{const root=$(id);let el=root.querySelector(".analysis-extra");if(!el){el=node("section","analysis-extra");root.prepend(el);}el.replaceChildren(node("h3","",title));return el;};
  const tile=(label,value,color="#64748b",kind="other")=>{if(data.analysisStatus==="loading"&&/^(미수신|예보 미수신|미확인|—|자료 미수신)$/.test(String(value)))value="분석 중…";const e=node("div","visual-tile");e.style.setProperty("--tone",color);const i=node("span","visual-icon");i.innerHTML=glyph(kind);e.append(i,node("span","visual-label",label),node("strong","visual-value",value));return e;};
  const grid=(p,items)=>{const g=node("div","visual-grid");g.append(...items);p.append(g);};
+ const time=ss.length&&Number.isFinite(r.trafficDurationS)?r.trafficDurationS:null;
  const traffic=panel("categoryTraffic","교통 흐름");
  const picker=node("div","traffic-picker");data.routes.forEach((x,i)=>{const btn=node("button","");btn.type="button";btn.setAttribute("aria-pressed",String(i===sel));btn.append(routeBadge(i),node("span","",fmtTime(x.trafficDurationS??x.durationS)));btn.onclick=()=>{sel=i;draw();renderList();};picker.append(btn);});traffic.append(picker);
  const colors={free:"#16a36a",slow:"#e9a323",heavy:"#e34d59",unknown:"#929ba8"},names={free:"원활",slow:"서행",heavy:"정체",unknown:"미확인"};

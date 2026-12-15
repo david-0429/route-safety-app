@@ -29,6 +29,29 @@ router.get('/route-analysis/:id',async(req,res)=>{
  const result=await job.promise;
  return result?res.json(result):res.status(503).json({status:'unavailable'});
 });
+const roadEnvironmentJobs=new Map();
+router.get('/road-environment/:id',(req,res)=>{
+ const job=roadEnvironmentJobs.get(req.params.id);
+ res.set('Cache-Control','no-store');
+ return res.json(job&&job.expires>Date.now()?job.value:{status:'unavailable'});
+});
+function startRoadEnvironment(id,routes){
+ const job={expires:Date.now()+600000,value:{status:'pending'}};
+ if(roadEnvironmentJobs.size>=64)roadEnvironmentJobs.delete(roadEnvironmentJobs.keys().next().value);
+ roadEnvironmentJobs.set(id,job);
+ Promise.resolve().then(async()=>{
+  const source=await loadRoadEnvironment();
+  const results=routes.map(r=>{
+   const match=matchRoadEnvironment(r.path,source.items);
+   return Object.fromEntries(['slope','curve'].map(kind=>{
+    const status=source.sources?.find(s=>s.kind===kind)?.status;
+    const count=match.groups?.filter(g=>g.kinds.includes(kind)).length;
+    return [kind,{status:match.status!=='ok'?'unavailable':source.status==='stale'?'stale':status==='complete'?'ok':status==='partial'&&source.items.some(x=>x.kind===kind)?'partial':'unavailable',count:count??null}];
+   }));
+  });
+  job.value={status:'ready',routes:results};
+ }).catch(()=>{job.value={status:'unavailable'};});
+}
 const cache = new Map(); // key -> { expires, value }
 
 const geocode = (q) => (config.useMock ? mockGeocode(q) : realGeocode(q));
@@ -78,6 +101,7 @@ router.get('/route', async (req, res, next) => {
     else warnings.push('결빙·적설 취약구간은 행정자료의 위치를 직선 근사해 경로와 비교합니다. 현재 결빙·적설 관측은 아니며 안전점수를 산정하지 않습니다.');
     const progressive=req.query.progressive==='1'&&!demo;
     const analysisId=randomUUID();
+    if(progressive)startRoadEnvironment(analysisId,routes);
     const analyze=async()=>{
     // Route-specific KMA forecast: sample up to three positions at their estimated passage times.
     // The forecast is point/grid based, not road-surface observations.

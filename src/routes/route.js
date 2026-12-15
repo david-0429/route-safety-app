@@ -48,7 +48,7 @@ function startRoadEnvironment(id,routes){
     const count=match.groups?.filter(g=>g.kinds.includes(kind)).length;
     return [kind,{status:match.status!=='ok'?'unavailable':source.status==='stale'?'stale':status==='complete'?'ok':status==='partial'&&source.items.some(x=>x.kind===kind)?'partial':'unavailable',count:count??null}];
    }));
-   return {...counts,hazards:(match.groups||[]).map(g=>({id:'road-env-'+g.ids.join('-'),kind:g.kinds.length>1?'compound':g.kinds[0],title:g.kinds.length>1?'급경사·급커브':g.kinds[0]==='slope'?'급경사':'급커브',detail:'과거 등록 취약구간 · 도로 일치 미확인',x:g.point[0],y:g.point[1],km:g.routeOffsetM/1000,offM:g.distanceM,roadEnvironment:true}))};
+   return {...counts,hazards:(match.groups||[]).map(g=>({id:'road-env-'+g.ids.join('-'),kind:g.kinds.length>1?'compound':g.kinds[0],title:g.kinds.length>1?'급경사·급커브':g.kinds[0]==='slope'?'급경사':'급커브',detail:'과거 등록 취약구간 · 도로 일치 미확인',x:g.point[0],y:g.point[1],km:g.routeOffsetM/1000,offM:g.distanceM,roadEnvironment:true,roadName:match.matches?.find(m=>g.ids.includes(m.id)&&m.address)?.address||null}))};
   });
   job.value={status:'ready',routes:results};
  }).catch(()=>{job.value={status:'unavailable'};});

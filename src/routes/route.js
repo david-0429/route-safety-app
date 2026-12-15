@@ -59,7 +59,7 @@ router.get('/road-risk/:id',(req,res)=>{const j=riskJobs.get(req.params.id);res.
 function startRoadRisk(id,routes){
  if(riskJobs.size>=64)riskJobs.delete(riskJobs.keys().next().value);
  const j={until:Date.now()+600000,value:{status:'pending'}};riskJobs.set(id,j);
- Promise.all(routes.map(r=>roadRiskForRoute(r.path).catch(()=>({status:'unavailable'})))).then(results=>{j.value={status:'ready',routes:results};}).catch(()=>{j.value={status:'unavailable'};});
+ j.promise=Promise.all(routes.map(r=>roadRiskForRoute(r.path).catch(()=>({status:'unavailable'})))).then(results=>{j.value={status:'ready',routes:results};}).catch(()=>{j.value={status:'unavailable'};});
 }
 const cache = new Map(); // key -> { expires, value }
 
@@ -112,7 +112,7 @@ router.get('/route', async (req, res, next) => {
     const progressive=req.query.progressive==='1'&&!demo;
     const analysisId=randomUUID();
     if(!demo)startRoadEnvironment(analysisId,routes);
-    if(progressive&&!demo)startRoadRisk(analysisId,routes);
+    if(!demo)startRoadRisk(analysisId,routes);
     const analyze=async()=>{
     // Route-specific KMA forecast: sample up to three positions at their estimated passage times.
     // The forecast is point/grid based, not road-surface observations.
@@ -154,19 +154,20 @@ router.get('/route', async (req, res, next) => {
       return assessed;
     });
     const roadJob=roadEnvironmentJobs.get(analysisId);
-    if(roadJob?.promise)await Promise.race([roadJob.promise,new Promise(resolve=>{const timer=setTimeout(resolve,8000);timer.unref?.();})]);
+    const riskJob=riskJobs.get(analysisId);
+    await Promise.all([roadJob?.promise,riskJob?.promise]);
     enrichedRoutes.forEach((r,i)=>{
       if(!demo){r.delayS=null;r.adjustedDurationS=null;}
       r.environment=environment(r,i,demo,temporary,forecasts[i]);
       if(!demo){
-        const indicator=segmentRouteScore(r,vehicleClass,roadJob?.value?.routes?.[i]);
+        const indicator=segmentRouteScore(r,vehicleClass,roadJob?.value?.routes?.[i],riskJob?.value?.routes?.[i]);
         r.safety.score=indicator?.score??null;
         r.safety.level='unknown'; // Not a calibrated safety classification.
         r.safety.indicator=indicator;
         r.environment.score=indicator?.score??null;
         r.environment.scoreStatus=indicator?'experimental':'unavailable';
         r.environment.profile=indicator?.profile??[null,null,null,null,null];
-        r.environment.profileVersion='segment-bounds-v1';
+        r.environment.profileVersion='segment-bounds-v2';
       }
     });
     if(!demo&&forecasts.some(f=>f?.status!=='ok'))warnings.push('일부 경로의 기상청 단기예보를 받지 못했습니다. 해당 값은 미수신으로 표시합니다.');

@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {normalizeGrade,matchRiskLinks} from '../src/services/risk-link-match.js';
+import {segmentRouteScore} from '../src/services/segment-score.js';
+test('official ordinal grades map to prototype scale',()=>{assert.deepEqual(['01','2','03','04','05',''].map(normalizeGrade),[0,1/3,2/3,1,null,null]);});
+test('aligned link matches, crossing link does not',()=>{const path=[[127,37],[127.001,37]];const a=matchRiskLinks(path,89,[{line:'(127 37,127.001 37)',grade:'03'}]);assert.equal(a[0].coverage,1);assert.ok(Math.abs(a[0].low-2/3)<1e-9);const b=matchRiskLinks(path,89,[{line:'(127.0005 36.9995,127.0005 37.0005)',grade:'04'}]);assert.equal(b[0].coverage,0);assert.equal(b[0].high,1);});
+test('partial links remain bounded',()=>{const a=matchRiskLinks([[127,37],[127.002,37]],178,[{line:'(127 37,127.0005 37)',grade:'01'}]);assert.ok(a[0].coverage>0&&a[0].coverage<1);assert.equal(a[1].high,1);});
+test('wet cold slope and ice increase risk beyond base',()=>{const h={km:.05,offM:0};const r={distanceM:100,durationS:10,path:[[127,37],[127.001,37]],trafficSegments:[{distanceM:100,state:'free'}],accidentHistory:{general:{status:'ok',matches:[]}},winter:{status:'ok'},hazards:[{...h,kind:'ice',staticInventory:true}],environment:{weather:{points:Array.from({length:3},()=>({status:'ok',weather:{temperatureC:-8,precipitationProbability:100,windMs:0}}))}}};const road={slope:{status:'ok'},curve:{status:'ok'},hazards:[{...h,kind:'slope'}]};const a=segmentRouteScore(r,'light',road);assert.ok(a.segments[0].low>25);assert.ok(a.segments[0].high>=a.segments[0].low);});

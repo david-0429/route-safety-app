@@ -340,11 +340,11 @@ function renderAnalysis(){
  for(const x of examples){const row=node("div","");row.style.cssText="display:grid;grid-template-columns:24px minmax(0,1fr) 34px;align-items:center;gap:10px;margin:9px 0";const name=node("strong","",x.name);name.style.color=x.color;const track=node("div","");track.style.cssText="height:12px;background:#e8edf4;border-radius:8px;overflow:hidden";const fill=node("div","");fill.style.cssText="height:100%;border-radius:8px;width:"+(x.v?.[i]??0)+"%;background:"+x.color;track.append(fill);row.append(name,track,node("strong","",Number.isFinite(x.v?.[i])?x.v[i].toFixed(1):"—"));card.append(row);}
  card.append(node("p","visual-note",mock?"예시":"— 는 미확보 · 교통 지표는 혼잡 비중 기반"));safety.append(card);});
  if(!data.mock){
- safety.append(node("h3","","경로별 구간 위험도"),node("p","visual-note","100m 단위 · 색은 위험도 하한, 회색은 불확실성 범위 · 사고 확률 아님"));
+ safety.append(node("h3","","경로별 구간 위험도"),node("p","visual-note","100m 단위 · 색은 위험도 하한, 회색은 불확실성 범위 · 복합 위험 시범 계수 적용 · 사고 확률 아님"));
  for(const [i,r] of data.routes.entries()){
   const model=r.safety?.indicator;if(!model?.segments?.length)continue;
   const card=node("div","visual-tile");card.style.cssText="display:block;margin:10px 0;padding:12px";
-  card.append(routeBadge(i),node("strong","","안전지표 "+(model.score??"—")+" ~ "+model.upperScore+"점"),node("p","visual-note","정보 충족도 참고 "+model.coverage+"% · 사고 이력: "+(model.accidentSource==="truck"?"화물차":"일반")));
+  card.append(routeBadge(i),node("strong","","안전지표 "+(model.score??"—")+" ~ "+model.upperScore+"점"),node("p","visual-note","정보 충족도 참고 "+model.coverage+"% · 도로위험지수 매칭 "+(model.externalCoverage??0)+"% · 사고 이력: "+(model.accidentSource==="truck"?"화물차":"일반")));
   const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 340 116");svg.setAttribute("width","100%");svg.setAttribute("role","img");svg.setAttribute("aria-label","거리별 위험도 범위");
   const add=(tag,attrs)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);svg.append(el);return el;};
   const xx=m=>24+306*m/r.distanceM,yy=v=>92-.8*v;

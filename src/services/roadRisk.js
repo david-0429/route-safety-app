@@ -30,5 +30,5 @@ export async function roadRiskForRoute(path){
  const deadline=Date.now()+25000,rows=new Map();let completed=0;
  for(const p of chunks.slice(0,6)){if(Date.now()>=deadline)break;try{for(const x of await chunk(p,key,deadline))rows.set(x.line,x);completed++;}catch{}}
  const values=[...rows.values()].map(x=>x.value);
- return {status:completed===chunks.length?'ok':completed?'partial':'unavailable',completed,totalChunks:chunks.length,count:values.length,min:values.length?Math.min(...values):null,max:values.length?Math.max(...values):null,vehicleCode:'01'};
+ return {status:completed===chunks.length?'ok':completed?'partial':'unavailable',completed,totalChunks:chunks.length,count:values.length,min:values.length?Math.min(...values):null,max:values.length?Math.max(...values):null,vehicleCode:'01',rows:[...rows.values()]};
 }

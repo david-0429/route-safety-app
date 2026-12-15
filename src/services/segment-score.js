@@ -1,3 +1,4 @@
+import {matchRiskLinks} from './risk-link-match.js';
 // Unvalidated comparative risk bounds, not accident probabilities.
 const clamp=x=>Math.max(0,Math.min(1,x)),finite=Number.isFinite;
 const weights=[.25,.25,.25,.15,.10],round=x=>Math.round(x*10)/10;
@@ -20,13 +21,14 @@ function aggregate(s,key,dist){
  const exposure=1-Math.exp(-s.reduce((a,x)=>a+x[key]*x.seconds/3600,0));
  return clamp(.3*mean+.25*tail/(dist*.1)+.15*sorted[0][key]+.15*high+.15*exposure);
 }
-export function segmentRouteScore(r,vehicleClass='heavy',road=null){
+export function segmentRouteScore(r,vehicleClass='heavy',road=null,external=null){
  const dist=r.distanceM;if(!r.environment||!finite(dist)||dist<=0||dist>2000000)return null;
  const heavy=vehicleClass!=='light',history=heavy?r.truck:r.accidentHistory?.general;
  const matches=history?.matches||[],hazards=r.hazards||[],structure=road?.hazards||[];
  const groups=[structure.filter(h=>h.kind==='slope'||h.kind==='compound'),structure.filter(h=>h.kind==='curve'||h.kind==='compound'),hazards.filter(h=>h.staticInventory&&h.kind==='ice'),hazards.filter(h=>h.staticInventory&&h.kind==='snow')];
  const traffic=[];let offset=0;
  for(const t of r.trafficSegments||[]){if(!finite(t.distanceM)||t.distanceM<=0)continue;traffic.push({...t,start:offset,end:offset+t.distanceM});offset+=t.distanceM;}
+ const links=matchRiskLinks(r.path,dist,external?.rows);
  const points=r.environment.weather?.points||[],segments=[];let ti=0;
  const duration=r.trafficDurationS??r.durationS;
  for(let start=0;start<dist;start+=100){
@@ -35,13 +37,19 @@ export function segmentRouteScore(r,vehicleClass='heavy',road=null){
  const t=traffic[ti],tr=pair(t&&t.start<=mid?({free:0,slow:.45,heavy:1})[t.state]:null);
  const seconds=t&&finite(t.durationS)&&t.durationS>=0?t.durationS*length/t.distanceM:finite(duration)&&duration>=0?duration*length/dist:0;
  const a=local(matches,km,.2,complete(history)&&Array.isArray(history.matches),true);
- const g=mix(groups.map((items,i)=>local(items,km,i<2?.1:.2,i===0?road?.slope?.status==='ok':i===1?road?.curve?.status==='ok':complete(r.winter))),[.3,.3,.25,.15]);
+ const parts=groups.map((items,i)=>local(items,km,i<2?.1:.2,i===0?road?.slope?.status==='ok':i===1?road?.curve?.status==='ok':complete(r.winter)));
+ const g=mix(parts,[.3,.3,.25,.15]);
  const wp=points[Math.round(mid/dist*2)],w=weather(wp?.status==='ok'?wp.weather:null);
- const factors=[a,g,w,tr,[0,1]], [lo,hi]=mix(factors,weights);
+ const link=links[segments.length],d=link?[link.low,link.high]:[0,1];
+ const factors=[a,g,w,tr,d], base=mix(factors,weights);
+ const met=wp?.status==='ok'?wp.weather:null;
+ const cold=pair(finite(met?.temperatureC)?clamp((2-met.temperatureC)/10):null),wet=pair(finite(met?.precipitationProbability)?clamp(met.precipitationProbability/100):null);
+ const interaction=[0,1].map(k=>.35*parts[0][k]*parts[2][k]*cold[k]*wet[k]+.25*parts[1][k]*wet[k]+.30*parts[2][k]*cold[k]*wet[k]);
+ const [lo,hi]=base.map((b,k)=>clamp(1-(1-b)*Math.exp(-interaction[k])));
  segments.push({start,end,length,seconds,lo,hi,factors});
  }
  const lo=aggregate(segments,'lo',dist),hi=aggregate(segments,'hi',dist);
  const profile=weights.map((_,i)=>segments.every(s=>s.factors[i][0]===s.factors[i][1])?round(100*segments.reduce((a,s)=>a+s.factors[i][0]*s.length,0)/dist):null);
  const coverage=round(100*segments.reduce((a,s)=>a+(1-(s.hi-s.lo))*s.length,0)/dist);
- return {score:coverage>0?Math.floor(100*(1-hi)):null,upperScore:Math.ceil(100*(1-lo)),coverage,profile,accidentSource:heavy?'truck':'general',status:'experimental',validated:false,version:'segment-bounds-v1',segments:segments.map(s=>({startM:s.start,endM:s.end,low:round(s.lo*100),high:round(s.hi*100)}))};
+ return {score:coverage>0?Math.floor(100*(1-hi)):null,upperScore:Math.ceil(100*(1-lo)),coverage,profile,accidentSource:heavy?'truck':'general',status:'experimental',validated:false,version:'segment-bounds-v2',externalCoverage:round(100*links.reduce((a,x)=>a+x.coverage*(x.endM-x.startM),0)/dist),interactionVersion:'prototype-0.35-0.25-0.30',segments:segments.map(s=>({startM:s.start,endM:s.end,low:round(s.lo*100),high:round(s.hi*100)}))};
 }

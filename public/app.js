@@ -102,8 +102,6 @@ function draw(fit=true) {
       }
       const groups=new Map();for(const run of runs){if(!groups.has(run.color))groups.set(run.color,[]);groups.get(run.color).push(points(run.path));}for(const [color,paths] of groups)L.polyline(paths,{color,weight:8,opacity:1,zIndex:20}).addTo(layer);L.routeArrows(points(r.path)).addTo(layer);
     }
-    const mid=r.path[Math.floor(r.path.length/2)];
-    if(mid)L.marker([mid[1],mid[0]],{interactive:false,icon:L.divIcon({className:"",iconSize:[25,25],iconAnchor:[12,12],html:`<span style="display:block;background:${selected?"#2879ef":"#707b89"};color:white;border:2px solid white;border-radius:7px;text-align:center;font:bold 14px/21px sans-serif;box-shadow:0 1px 4px #0004">${String.fromCharCode(65+i)}</span>`})}).addTo(layer);
   });
 
   [[data.from, "A"], [data.to, "B"]].forEach(function (e) {
@@ -194,7 +192,7 @@ async function loadRouteAnalysis(j){
   Object.assign(j,full,{analysisStatus:'complete'});
   j.ai={status:'loading'};
   draw(false);renderList();
-  say((j.warnings||[]).join(' ')||j.from.name+' → '+j.to.name);
+  say('');
   if(j.aiId)loadAi(j);
  }catch{
   if(data!==j)return;
@@ -217,7 +215,7 @@ async function search(record=false) {
     if(record===true)rememberRecent(a,b); placePanel.hidden=true; setSheet(false); data = j; if(j.aiId){j.ai={status:"loading"};loadAi(j);} $("summaryText").textContent=j.from.name+" → "+j.to.name; $("searchSummary").hidden=false; document.querySelector(".wrap").classList.add("searched"); document.querySelector(".wrap").classList.remove("editing"); $("searchSummary").setAttribute("aria-expanded","false"); $("details").hidden=false; requestAnimationFrame(()=>{map.invalidateSize();if(data)draw();}); sel = 0; active=new Set(Object.keys(kinds)); draw(); renderList();
     var notes = (j.warnings || []).slice();
     if (j.mock) notes.unshift("데모 모드 · 실제 운전 판단 금지");
-    say(notes.join(" ") || j.from.name + " → " + j.to.name);
+    say("");
     if(j.analysisId){loadRouteAnalysis(j);loadRoadEnvironmentInfo(j);}
   } catch (e) { say(e.message, true); }
   $("go").disabled = false;
@@ -323,7 +321,7 @@ function renderAnalysis(){
   }
  const risk=panel("categoryRisk","주행 위험 분석");if(data.analysisStatus==="loading")risk.append(node("p","visual-note","기상·사고·취약구간 분석 중…"));const observed=hs.filter(h=>h.kind!=="cctv"),staticCount=observed.filter(h=>h.staticInventory).length;const countLabel=v=>Number.isFinite(v)?v+"곳":"미수신";
  const histLabel=v=>v?.status==="ok"?countLabel(v.count):v?.status==="partial"?"일부 조회 · "+(v.displayCount??0)+"곳 이상":"미수신";
- grid(risk,[tile("일반 사고다발지역",histLabel(r.accidentHistory?.general),"#e34d59","accident"),tile("결빙 사고다발지역",histLabel(r.accidentHistory?.freezing),"#149bc2","ice"),tile("결빙 취약구간",countLabel(r.winter?.counts?.ice),"#0786b5","ice"),tile("적설 취약구간",countLabel(r.winter?.counts?.snow),"#7c3aed","snow"),tile("기온",Number.isFinite(weather?.temperatureC)?weather.temperatureC+"°C":"미수신","#149bc2","weather"),tile("강수 확률",Number.isFinite(weather?.precipitationProbability)?weather.precipitationProbability+"%":"미수신","#149bc2","weather"),tile("화물차 사고다발지역",r.truck?.status==="ok"?countLabel(r.truck.count):"미수신","#e34d59","accident"),tile("교통 반영 시간",time!==null?fmtTime(time):"미수신","#2879ef","all"),...['slope','curve'].map(kind=>{const el=tile(kinds[kind][0],'분석 중',kinds[kind][1],kind);el.querySelector('.visual-value').dataset.roadEnvironmentKind=kind;return el;})]);refreshRoadEnvironmentTiles();
+ grid(risk,[tile("일반 사고다발지역",histLabel(r.accidentHistory?.general),"#e34d59","accident"),tile("결빙 사고다발지역",histLabel(r.accidentHistory?.freezing),"#149bc2","ice"),tile("결빙 취약구간",countLabel(r.winter?.counts?.ice),"#0786b5","ice"),tile("적설 취약구간",countLabel(r.winter?.counts?.snow),"#7c3aed","snow"),tile("기온",Number.isFinite(weather?.temperatureC)?weather.temperatureC+"°C":"미수신","#149bc2","weather"),tile("강수 확률",Number.isFinite(weather?.precipitationProbability)?weather.precipitationProbability+"%":"미수신","#149bc2","weather"),tile("화물차 사고다발지역",r.truck?.status==="ok"?countLabel(r.truck.count):r.truck?.status==="partial"?"일부 조회 · "+(r.truck.displayCount??0)+"곳 이상":r.truck?.status==="not_configured"?"API 설정 필요":"미수신","#e34d59","accident"),tile("교통 반영 시간",time!==null?fmtTime(time):"미수신","#2879ef","all"),...['slope','curve'].map(kind=>{const el=tile(kinds[kind][0],'분석 중',kinds[kind][1],kind);el.querySelector('.visual-value').dataset.roadEnvironmentKind=kind;return el;})]);refreshRoadEnvironmentTiles();
  const tabs=node("div","visual-grid demo-tabs"),detail=node("div","");tabs.style.cssText="grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:12px 0";const all=Array.from(risk.children).slice(1);
  const groups={all:"AI",traffic:"교통",road:"도로",weather:"기상",event:"위험"};
  for(const [key,label] of Object.entries(groups)){const b=node("button","visual-tile",label);b.type="button";const symbol=node("span","");symbol.innerHTML=key==="all"?'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5zM19 2v4m-2-2h4"/></svg>':key==="traffic"?'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11l2-5h10l2 5M5 11h14a2 2 0 0 1 2 2v5H3v-5a2 2 0 0 1 2-2zM5 18v2m14-2v2M7 14h1m8 0h1"/></svg>':glyph(({road:"other",weather:"weather",event:"accident"})[key]);symbol.style.cssText="display:block;margin:0 auto 4px;width:20px;height:20px";b.prepend(symbol);b.onclick=()=>{for(const x of tabs.children){x.setAttribute("aria-pressed",String(x===b));x.style.background=x===b?"#2879ef":"#eef3f9";x.style.color=x===b?"white":"#334155";}for(const x of all)x.hidden=key!=="all";detail.replaceChildren();flow.hidden=key!=="traffic";if(key==="all"||key==="traffic")return;

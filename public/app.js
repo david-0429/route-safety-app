@@ -144,6 +144,27 @@ function renderList() {
 function aiInsightCard(message,compact,title){const el=document.createElement("div");el.style.cssText="width:100%;box-sizing:border-box;text-align:left;background:#f0faf9;border:1px solid #d5e9e6;border-left:3px solid #398d85;border-radius:10px;padding:"+(compact?"8px":"14px")+";margin:6px 0;color:#344d4b";const head=document.createElement("div");head.textContent="✦ AI 분석";head.style.cssText="font-size:11px;font-weight:800;letter-spacing:.04em;color:#176b63;margin-bottom:8px";el.append(head);if(!compact&&title){const h=document.createElement("strong");h.textContent=title;h.style.cssText="display:block;font-size:16px;color:#234c47;margin-bottom:8px;line-height:1.45";el.append(h);}const body=document.createElement("div");body.style.cssText="font-size:"+(compact?"12px":"14px")+";line-height:1.7;overflow-wrap:anywhere";let value=String(message??"");if(compact&&data?.ai?.status==="ok"&&!/\*\*[^*\n]+\*\*/.test(value)){value=value.replace(/(?:[0-9]+(?:\.[0-9]+)?\s*(?:%|분|초|km|킬로미터)|정체 구간|소요시간|서행 구간|이동 시간|정체 비중)/,m=>"**"+m+"**");}const quoted=compact&&data?.ai?.status==="ok";if(quoted)body.append(document.createTextNode("“"));for(const part of value.split(/(\*\*[^*\n]+\*\*)/g)){if(part.startsWith("**")&&part.endsWith("**")&&part.length>4){const strong=document.createElement("strong");strong.textContent=part.slice(2,-2);strong.style.cssText="font-weight:750;color:#176b63";body.append(strong);}else body.append(document.createTextNode(part));}if(quoted)body.append(document.createTextNode("”"));el.append(body);return el;}
 function aiLine(i){const status=data?.ai?.status;if(status==="ok")return data.ai.summaries[i]||"AI 총평 없음";return ({loading:"AI 분석 중…",not_configured:"AI API 키 미등록",auth_error:"AI API 인증 실패",limited:"AI 호출 한도 도달 · 잠시 후 다시 검색",model_error:"AI 모델 설정 확인 필요",request_error:"AI 요청 설정 확인 필요",unavailable:"AI 분석 일시적으로 이용 불가"+(data?.ai?.code?" ("+data.ai.code+")":"")})[status]||"AI 총평 미제공";}
 async function loadAi(j){if(!j.aiId)return;j.ai={status:"loading"};try{const r=await fetch("/api/ai-summary/"+encodeURIComponent(j.aiId));j.ai=await r.json();}catch{j.ai={status:"unavailable"};}if(data===j)renderAnalysis();}
+async function loadRoadEnvironmentInfo(j){
+ const deadline=Date.now()+120000;
+ try{
+  while(data===j&&Date.now()<deadline){
+   const response=await fetch('/api/road-environment/'+encodeURIComponent(j.analysisId),{cache:'no-store',signal:AbortSignal.timeout(8000)});
+   if(!response.ok)throw Error();
+   const result=await response.json();
+   if(data!==j)return;
+   if(result.status==='ready'&&Array.isArray(result.routes)&&result.routes.length===j.routes.length){j.roadEnvironment=result;refreshRoadEnvironmentTiles();return;}
+   if(result.status!=='pending')break;
+   await new Promise(resolve=>setTimeout(resolve,2500));
+  }
+ }catch{}
+ if(data===j){j.roadEnvironment={status:'unavailable'};refreshRoadEnvironmentTiles();}
+}
+function refreshRoadEnvironmentTiles(){
+ for(const el of document.querySelectorAll('[data-road-environment-kind]')){
+  const v=data?.roadEnvironment?.routes?.[sel]?.[el.dataset.roadEnvironmentKind];
+  el.textContent=v?.status==='ok'?v.count+'곳':v?.status==='partial'?'일부 조회 · '+v.count+'곳 이상':v?.status==='stale'?'이전 자료 · '+v.count+'곳':data?.roadEnvironment?.status==='unavailable'||v?.status==='unavailable'?'미수신':data?.mock?'미제공':'분석 중';
+ }
+}
 async function loadRouteAnalysis(j){
  try{
   const response=await fetch('/api/route-analysis/'+encodeURIComponent(j.analysisId),{cache:'no-store'});
@@ -178,7 +199,7 @@ async function search(record=false) {
     var notes = (j.warnings || []).slice();
     if (j.mock) notes.unshift("데모 모드 · 실제 운전 판단 금지");
     say(notes.join(" ") || j.from.name + " → " + j.to.name);
-    if(j.analysisId)loadRouteAnalysis(j);
+    if(j.analysisId){loadRouteAnalysis(j);loadRoadEnvironmentInfo(j);}
   } catch (e) { say(e.message, true); }
   $("go").disabled = false;
 }
@@ -285,7 +306,7 @@ function renderAnalysis(){
  const tabs=node("div","visual-grid demo-tabs"),detail=node("div","");tabs.style.cssText="grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:12px 0";const all=Array.from(risk.children).slice(1);
  const groups={all:"AI",traffic:"교통",road:"도로",weather:"기상",event:"위험"};
  for(const [key,label] of Object.entries(groups)){const b=node("button","visual-tile",label);b.type="button";const symbol=node("span","");symbol.innerHTML=key==="all"?'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5zM19 2v4m-2-2h4"/></svg>':key==="traffic"?'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11l2-5h10l2 5M5 11h14a2 2 0 0 1 2 2v5H3v-5a2 2 0 0 1 2-2zM5 18v2m14-2v2M7 14h1m8 0h1"/></svg>':glyph(({road:"other",weather:"weather",event:"accident"})[key]);symbol.style.cssText="display:block;margin:0 auto 4px;width:20px;height:20px";b.prepend(symbol);b.onclick=()=>{for(const x of tabs.children){x.setAttribute("aria-pressed",String(x===b));x.style.background=x===b?"#2879ef":"#eef3f9";x.style.color=x===b?"white":"#334155";}for(const x of all)x.hidden=key!=="all";detail.replaceChildren();flow.hidden=key!=="traffic";if(key==="all"||key==="traffic")return;
- if(key==="road"){const hist=r.accidentHistory;const label=(x,fallback)=>data.mock?fallback+"개 (예시)":x?.status==="ok"?x.count+"곳 · "+String(x.period??x.year).replace(/20(\d{2})/g,"$1")+"년":x?.status==="partial"?"일부 조회 · "+x.displayCount+"곳 이상":"미수신";grid(detail,[tile("일반 사고다발지역",label(hist?.general,road?.history?.general??0),"#e34d59","accident"),tile("결빙 사고다발지역",label(hist?.freezing,road?.history?.ice??0),"#149bc2","ice")]);if(!data.mock)detail.append(node("p","visual-note","과거 사고다발지역의 대표 좌표와 경로 200m 이내 근사 매칭 · 전체 사고 건수나 현재 발생한 사고가 아닙니다. 일부 지역은 상위 지점만 제공됩니다."));}
+ if(key==="road"){const hist=r.accidentHistory;const label=(x,fallback)=>data.mock?fallback+"개 (예시)":x?.status==="ok"?x.count+"곳 · "+String(x.period??x.year).replace(/20(\d{2})/g,"$1")+"년":x?.status==="partial"?"일부 조회 · "+x.displayCount+"곳 이상":"미수신";grid(detail,[tile("일반 사고다발지역",label(hist?.general,road?.history?.general??0),"#e34d59","accident"),tile("결빙 사고다발지역",label(hist?.freezing,road?.history?.ice??0),"#149bc2","ice")]);if(!data.mock){const tiles=[['slope','급경사 구간'],['curve','급커브 구간']].map(([kind,name])=>{const el=tile(name,'분석 중','#64748b','other');el.querySelector('.visual-value').dataset.roadEnvironmentKind=kind;return el;});grid(detail,tiles);refreshRoadEnvironmentTiles();detail.append(node("p","visual-note","경찰청 과거 등록 도로환경 · 경로 50m 이내 근접 후보를 그룹화한 수치이며 실제 도로 일치 및 현재 위험 여부는 미확인입니다."));}if(!data.mock)detail.append(node("p","visual-note","과거 사고다발지역의 대표 좌표와 경로 200m 이내 근사 매칭 · 전체 사고 건수나 현재 발생한 사고가 아닙니다. 일부 지역은 상위 지점만 제공됩니다."));}
  if(key==="weather"){
  const observed=env.sources?.weather==="kma_forecast";
  const hue=observed?"#149bc2":"#929ba8";

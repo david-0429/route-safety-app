@@ -43,11 +43,12 @@ function startRoadEnvironment(id,routes){
   const source=await loadRoadEnvironment();
   const results=routes.map(r=>{
    const match=matchRoadEnvironment(r.path,source.items);
-   return Object.fromEntries(['slope','curve'].map(kind=>{
+   const counts=Object.fromEntries(['slope','curve'].map(kind=>{
     const status=source.sources?.find(s=>s.kind===kind)?.status;
     const count=match.groups?.filter(g=>g.kinds.includes(kind)).length;
     return [kind,{status:match.status!=='ok'?'unavailable':source.status==='stale'?'stale':status==='complete'?'ok':status==='partial'&&source.items.some(x=>x.kind===kind)?'partial':'unavailable',count:count??null}];
    }));
+   return {...counts,hazards:(match.groups||[]).map(g=>({id:'road-env-'+g.ids.join('-'),kind:g.kinds.length>1?'compound':g.kinds[0],title:g.kinds.length>1?'급경사·급커브':g.kinds[0]==='slope'?'급경사':'급커브',detail:'과거 등록 취약구간 · 도로 일치 미확인',x:g.point[0],y:g.point[1],km:g.routeOffsetM/1000,offM:g.distanceM,roadEnvironment:true}))};
   });
   job.value={status:'ready',routes:results};
  }).catch(()=>{job.value={status:'unavailable'};});
@@ -74,7 +75,7 @@ router.get('/route', async (req, res, next) => {
     if (!from || !to) throw new HttpError(400, 'from, to 값을 모두 입력해 주세요');
 
     const demo = config.useMock;
-    const temporary = demo || process.env.USE_TEMP_RISK_DATA !== 'false';
+    const temporary = demo;
     const hour = Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Seoul",hour:"2-digit",hourCycle:"h23"}).format(new Date()));
     const scenario = (hour>=7&&hour<10)||(hour>=17&&hour<20)?"rush":hour<6||hour>=23?"clear":"normal";
     const key = JSON.stringify([from,to,demo,temporary,scenario]);

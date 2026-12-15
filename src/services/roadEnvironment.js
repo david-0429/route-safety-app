@@ -53,18 +53,40 @@ function inside(p,ring){let yes=false;for(let i=0,j=ring.length-1;i<ring.length;
 export function matchRoadEnvironment(path,items,radius=50){
  if(!Array.isArray(path)||path.length<2||!path.every(valid))return {status:'invalid_path',matches:[]};
  const lat=path[Math.floor(path.length/2)][1],p=path.map(x=>project(x,lat)),matches=[];
+ const cumulative=[0];for(let i=1;i<p.length;i++)cumulative.push(cumulative[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]));
  for(const h of items){
  const g=h.geometry,lines=(g.type==='Point'?[[g.coordinates]]:g.type==='LineString'?[g.coordinates]:g.coordinates).map(r=>r.map(x=>project(x,lat)));
  const vertices=lines.flat(),bounds=vertices.reduce((b,v)=>[Math.min(b[0],v[0]),Math.min(b[1],v[1]),Math.max(b[2],v[0]),Math.max(b[3],v[1])],[Infinity,Infinity,-Infinity,-Infinity]);
- let best=Infinity;
+ let best=Infinity, along=0;
  for(let i=1;i<p.length;i++){
  const a=p[i-1],b=p[i];
  if(Math.max(a[0],b[0])+radius<bounds[0]||Math.min(a[0],b[0])-radius>bounds[2]||Math.max(a[1],b[1])+radius<bounds[1]||Math.min(a[1],b[1])-radius>bounds[3])continue;
- if(g.type==='Polygon'&&[a,b].some(v=>inside(v,lines[0])&&!lines.slice(1).some(r=>inside(v,r))))best=0;
- for(const line of lines){if(line.length===1)best=Math.min(best,distance(line[0],a,b));else for(let j=1;j<line.length;j++)best=Math.min(best,segmentDistance(a,b,line[j-1],line[j]));}
+ const update=(d,t)=>{if(d<best){best=d;along=cumulative[i-1]+t*(cumulative[i]-cumulative[i-1]);}};
+ const fraction=v=>{const dx=b[0]-a[0],dy=b[1]-a[1];return Math.max(0,Math.min(1,((v[0]-a[0])*dx+(v[1]-a[1])*dy)/(dx*dx+dy*dy||1)));};
+ if(g.type==='Polygon'){for(const [v,t] of [[a,0],[b,1]])if(inside(v,lines[0])&&!lines.slice(1).some(r=>inside(v,r)))update(0,t);}
+ for(const line of lines){
+ for(const v of line)update(distance(v,a,b),fraction(v));
+ for(let j=1;j<line.length;j++){
+ const c=line[j-1],d=line[j];update(distance(a,c,d),0);update(distance(b,c,d),1);
+ if(segmentDistance(a,b,c,d)===0){
+ const dx=b[0]-a[0],dy=b[1]-a[1],ex=d[0]-c[0],ey=d[1]-c[1],den=dx*ey-dy*ex;
+ if(Math.abs(den)>1e-10)update(0,Math.max(0,Math.min(1,((c[0]-a[0])*ey-(c[1]-a[1])*ex)/den)));
+ else update(0,Math.min(fraction(c),fraction(d)));
+ }
+ }
+ }
  if(best===0)break;
  }
- if(best<=radius)matches.push({id:h.id,kind:h.kind,distanceM:Math.round(best),geometryType:g.type,fallback:h.fallback,point:h.point,description:h.description,address:h.address,sourceDate:h.sourceDate,linkId:h.linkId});
+ if(best<=radius)matches.push({id:h.id,kind:h.kind,distanceM:Math.round(best),routeOffsetM:Math.round(along),proximity:best<=10?'high':best<=25?'medium':'low',geometryType:g.type,fallback:h.fallback,point:h.point,description:h.description,address:h.address,sourceDate:h.sourceDate,linkId:h.linkId});
  }
- return {status:'ok',radiusM:radius,counts:{slope:matches.filter(x=>x.kind==='slope').length,curve:matches.filter(x=>x.kind==='curve').length},matches:matches.sort((a,b)=>a.distanceM-b.distanceM)};
+ return {status:'ok',radiusM:radius,counts:{slope:matches.filter(x=>x.kind==='slope').length,curve:matches.filter(x=>x.kind==='curve').length},groups:groupMatches(matches),matches:matches.sort((a,b)=>a.distanceM-b.distanceM)};
+}
+
+function groupMatches(matches){
+ const groups=[];
+ for(const m of [...matches].sort((a,b)=>a.routeOffsetM-b.routeOffsetM)){
+ const g=groups.find(g=>m.linkId&&g.linkId===m.linkId&&g.members.every(x=>Math.abs(x.routeOffsetM-m.routeOffsetM)<=50&&Math.hypot(...project(x.point,m.point[1]).map((v,i)=>v-project(m.point,m.point[1])[i]))<=50));
+ if(g)g.members.push(m);else groups.push({linkId:m.linkId,members:[m]});
+ }
+ return groups.map(g=>{const nearest=g.members.reduce((a,b)=>a.distanceM<=b.distanceM?a:b);return {linkId:g.linkId,routeOffsetM:nearest.routeOffsetM,offsetRangeM:[Math.min(...g.members.map(x=>x.routeOffsetM)),Math.max(...g.members.map(x=>x.routeOffsetM))],distanceM:nearest.distanceM,proximity:nearest.proximity,kinds:[...new Set(g.members.map(x=>x.kind))],recordCount:g.members.length,ids:g.members.map(x=>x.id),point:nearest.point};}).sort((a,b)=>a.routeOffsetM-b.routeOffsetM);
 }

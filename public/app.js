@@ -68,7 +68,8 @@ function drawHazardMarkers(){
   const popup=document.createElement('div');popup.className='compact-hazard-popup';
   const name=document.createElement('strong'),road=document.createElement('span');
   name.textContent=multiple?'위험 정보 '+g.items.length+'곳':(kinds[h.kind]?.[0]||h.title);
-  road.textContent=multiple?'확대하여 확인':h.roadName||h.title.split(' · ').slice(1).join(' · ')||'도로명 미확인';
+  const location=String(h.roadName||h.title.split(' · ').slice(1).join(' · ')||'').trim();
+  road.textContent=multiple?'확대하여 확인':location&&!/NDMS|테스트|시험|출처|행정안전부|경찰청|한국도로교통공단/i.test(location)?location:'위치명 미확인';
   popup.append(name,road);popup.onclick=()=>map.closeHazardPopup();
   if(multiple)marker.onClick(()=>map.setView([h.y,h.x],Math.min(18,map.getZoom()+2)));
   else marker.bindCompactPopup(popup);

@@ -150,7 +150,7 @@ function renderList() {
   if(data.mock){["weatherState","iceState"].forEach(id=>$(id).textContent="가상 데이터");$("trafficState").textContent="가상 데이터";}else{$("weatherState").textContent=data.routes[sel].environment?.sources?.weather==="kma_forecast"?"기상청 예보":"예보 미수신";const w=data.routes[sel].winter;$("iceState").textContent=w?.status==="ok"?"결빙 "+w.counts.ice+" · 적설 "+w.counts.snow+" (취약구간)":w?"자료 일부 미수신":"자료 미수신";}
   var score=data.routes[sel].safety?.score;
   $("score").textContent=Number.isFinite(score)?score+" / 100":"—";
-  $("scoreNote").textContent=data.mock?"예시 점수":data.routes[sel].safety?.indicator?"시범 비교지표 · 교통·예보·취약구간·화물차 사고 이력 반영":"참고 점수 산정 보류";
+  $("scoreNote").textContent=data.mock?"예시 점수":data.routes[sel].safety?.indicator?"시범 안전지표 하한 · 미확보 데이터 불확실성 포함":"참고 점수 산정 보류";
   $("scoreNote").className=data.mock?"demo":"";
   renderEvents(); renderTraffic(); renderCategories(); renderAnalysis();
   data.routes.forEach(function (r, i) {
@@ -321,7 +321,7 @@ function renderAnalysis(){
  const palette=routeColors;
 
  const examples=data.routes.map((x,i)=>({name:String.fromCharCode(65+i),score:x.environment?.score??null,time:fmtTime(x.trafficDurationS??x.durationS),dist:(x.distanceM/1000).toFixed(1),color:palette[i%palette.length],v:x.environment?.profile??null,summary:aiLine(i)}));
- const axes=["일반 사고 이력","기상 조건","교통 상황","결빙 사고 이력","화물차 사고다발지역"],icons=["accident","weather","all","ice","accident"];
+ const axes=data.mock?["일반 사고 이력","기상 조건","교통 상황","결빙 사고 이력","화물차 사고다발지역"]:["사고 이력","도로 구조","기상 조건","교통 상황","도로위험지수"],icons=data.mock?["accident","weather","all","ice","accident"]:["accident","slope","weather","all","other"];
  {
  safety.append(node("p","visual-note",data.mock?"안전지표 · 예시":"경로별 종합 참고지표 (시범)"));
  const cards=node("div","visual-grid comparison-cards");cards.style.cssText="grid-template-columns:repeat("+Math.min(3,examples.length)+",minmax(0,1fr));gap:7px";
@@ -335,10 +335,26 @@ function renderAnalysis(){
  axes.forEach((label,i)=>{const p=point(i,1.36),q=point(i,1);shape("line",{x1:180,y1:125,x2:q[0],y2:q[1],stroke:"#cbd5e1"});shape("text",{x:p[0],y:p[1],"text-anchor":"middle","font-size":"11",fill:"currentColor"}).textContent=label;});
  for(const x of examples.filter(x=>x.v&&(key==="all"||key===x.name))){if(x.v.every(Number.isFinite))shape("polygon",{points:x.v.map((v,i)=>point(i,v/100).join(",")).join(" "),fill:x.color,"fill-opacity":".12",stroke:x.color,"stroke-width":"2.5"});x.v.forEach((v,i)=>{if(!Number.isFinite(v))return;const p=point(i,v/100);shape("circle",{cx:p[0],cy:p[1],r:3.5,fill:x.color});});}chart.append(svg);};
  for(const key of ["all",...examples.map(x=>x.name)]){const b=node("button","",key==="all"?"전체":"경로 "+key);b.type="button";b.style.cssText="min-height:44px;border:0;border-radius:9px;font-weight:700";b.onclick=()=>{for(const x of tabs.children){const on=x===b;x.setAttribute("aria-pressed",String(on));x.style.background=on?"#2879ef":"#eef3f9";x.style.color=on?"white":"#334155";}drawRadar(key);};tabs.append(b);}
- safety.append(tabs,chart);tabs.firstChild.click();const legend=node("div","");legend.style.cssText="display:flex;justify-content:center;gap:18px";for(const x of examples){const l=node("strong","","● 경로 "+x.name);l.style.color=x.color;legend.append(l);}safety.append(legend,node("p","visual-note",data.mock?"예시 지표":"사고다발지역 이력 기반 시범 축 · 빈 축은 미확보"),node("h3","","주행 요소별 비교 분석"));
+ safety.append(tabs,chart);tabs.firstChild.click();const legend=node("div","");legend.style.cssText="display:flex;justify-content:center;gap:18px";for(const x of examples){const l=node("strong","","● 경로 "+x.name);l.style.color=x.color;legend.append(l);}safety.append(legend,node("p","visual-note",data.mock?"예시 지표":"위험도 0~100 · 빈 축은 미확보 또는 부분 수신"),node("h3","","주행 요소별 비교 분석"));
  axes.forEach((label,i)=>{const card=node("div","visual-tile");card.style.cssText="display:block;margin:12px 0;padding:14px";const head=node("div","");head.style.cssText="display:flex;align-items:center;gap:8px;margin-bottom:12px";const icon=node("span","");icon.innerHTML=glyph(icons[i]);head.append(icon,node("strong","",label));card.append(head);
  for(const x of examples){const row=node("div","");row.style.cssText="display:grid;grid-template-columns:24px minmax(0,1fr) 34px;align-items:center;gap:10px;margin:9px 0";const name=node("strong","",x.name);name.style.color=x.color;const track=node("div","");track.style.cssText="height:12px;background:#e8edf4;border-radius:8px;overflow:hidden";const fill=node("div","");fill.style.cssText="height:100%;border-radius:8px;width:"+(x.v?.[i]??0)+"%;background:"+x.color;track.append(fill);row.append(name,track,node("strong","",Number.isFinite(x.v?.[i])?x.v[i].toFixed(1):"—"));card.append(row);}
  card.append(node("p","visual-note",mock?"예시":"— 는 미확보 · 교통 지표는 혼잡 비중 기반"));safety.append(card);});
+ if(!data.mock){
+ safety.append(node("h3","","경로별 구간 위험도"),node("p","visual-note","100m 단위 · 색은 위험도 하한, 회색은 불확실성 범위 · 사고 확률 아님"));
+ for(const [i,r] of data.routes.entries()){
+  const model=r.safety?.indicator;if(!model?.segments?.length)continue;
+  const card=node("div","visual-tile");card.style.cssText="display:block;margin:10px 0;padding:12px";
+  card.append(routeBadge(i),node("strong","","안전지표 "+(model.score??"—")+" ~ "+model.upperScore+"점"),node("p","visual-note","정보 충족도 참고 "+model.coverage+"% · 사고 이력: "+(model.accidentSource==="truck"?"화물차":"일반")));
+  const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 340 116");svg.setAttribute("width","100%");svg.setAttribute("role","img");svg.setAttribute("aria-label","거리별 위험도 범위");
+  const add=(tag,attrs)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);svg.append(el);return el;};
+  const xx=m=>24+306*m/r.distanceM,yy=v=>92-.8*v;
+  for(const v of [0,50,100]){add("line",{x1:24,x2:330,y1:yy(v),y2:yy(v),stroke:"#e2e8f0"});add("text",{x:20,y:yy(v)+3,"text-anchor":"end","font-size":9,fill:"currentColor"}).textContent=v;}
+  const seg=model.segments,upper=seg.flatMap(q=>[[xx(q.startM),yy(q.high)],[xx(q.endM),yy(q.high)]]),lower=seg.flatMap(q=>[[xx(q.startM),yy(q.low)],[xx(q.endM),yy(q.low)]]);
+  add("polygon",{points:[...upper,...lower.slice().reverse()].map(p=>p.join(",")).join(" "),fill:"#cbd5e1","fill-opacity":.65});
+  for(const q of seg)add("line",{x1:xx(q.startM),x2:xx(q.endM),y1:yy(q.low),y2:yy(q.low),stroke:q.low>=60?"#dc2626":q.low>=30?"#d97706":"#16a34a","stroke-width":2});
+  add("text",{x:24,y:108,"font-size":10,fill:"currentColor"}).textContent="0 km";add("text",{x:330,y:108,"text-anchor":"end","font-size":10,fill:"currentColor"}).textContent=(r.distanceM/1000).toFixed(1)+" km";card.append(svg);safety.append(card);
+ }
+ }
  safety.append(node("strong","","분석 결과 상태"),node("p","visual-note",data.mock?"예시 지표 표시 완료":data.routes.some(x=>x.safety?.indicator)?"시범 비교지표 계산 완료":"지표 데이터 일부 미수신"));
   }
  const risk=panel("categoryRisk","주행 위험 분석");if(data.analysisStatus==="loading")risk.append(node("p","visual-note","기상·사고·취약구간 분석 중…"));const observed=hs.filter(h=>h.kind!=="cctv"),staticCount=observed.filter(h=>h.staticInventory).length;const countLabel=v=>Number.isFinite(v)?v+"곳":"미수신";

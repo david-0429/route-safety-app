@@ -4,7 +4,7 @@ import { inventory } from '../services/winter-inventory.js';
 import { matchWinterRoute } from '../services/winter-route.js';
 import { getTruckHotspotsForRoutes } from '../services/truck-hotspots.js';
 import { getAccidentHistoryForRoutes } from '../services/accident-history.js';
-import { experimentalRouteScore } from '../services/route-score.js';
+import { segmentRouteScore } from '../services/segment-score.js';
 import { Router } from 'express';
 import { config } from '../config.js';
 import { HttpError } from '../lib/errors.js';
@@ -40,7 +40,7 @@ function startRoadEnvironment(id,routes){
  const job={expires:Date.now()+600000,value:{status:'pending'}};
  if(roadEnvironmentJobs.size>=64)roadEnvironmentJobs.delete(roadEnvironmentJobs.keys().next().value);
  roadEnvironmentJobs.set(id,job);
- Promise.resolve().then(async()=>{
+ job.promise=Promise.resolve().then(async()=>{
   const source=await loadRoadEnvironment();
   const results=routes.map(r=>{
    const match=matchRoadEnvironment(r.path,source.items);
@@ -111,7 +111,7 @@ router.get('/route', async (req, res, next) => {
     else warnings.push('결빙·적설 취약구간은 행정자료의 위치를 직선 근사해 경로와 비교합니다. 현재 결빙·적설 관측은 아니며 안전점수를 산정하지 않습니다.');
     const progressive=req.query.progressive==='1'&&!demo;
     const analysisId=randomUUID();
-    if(progressive)startRoadEnvironment(analysisId,routes);
+    if(!demo)startRoadEnvironment(analysisId,routes);
     if(progressive&&!demo)startRoadRisk(analysisId,routes);
     const analyze=async()=>{
     // Route-specific KMA forecast: sample up to three positions at their estimated passage times.
@@ -141,7 +141,7 @@ router.get('/route', async (req, res, next) => {
     const enrichedRoutes = routes.map((route,i) => {
       const assessed=assess(route,hazards,temporary?{traffic:demo?'sample':'kakao',weather:'sample',ice:demo?'sample':'administrative_inventory'}:coverage,{mock:temporary});
       if(!demo&&truck[i]){
-        assessed.truck={status:truck[i].status,year:truck[i].year,count:truck[i].count,displayCount:truck[i].displayCount??0,totalAccidents:truck[i].totalAccidents??null,truncated:truck[i].truncated??false,matches:(truck[i].matches||[]).map(({id,name,x,y,km,offM,year})=>({id,name,x,y,km,offM,year}))};
+        assessed.truck={status:truck[i].status,year:truck[i].year,count:truck[i].count,displayCount:truck[i].displayCount??0,totalAccidents:truck[i].totalAccidents??null,truncated:truck[i].truncated??false,matches:(truck[i].matches||[]).map(({id,name,x,y,km,offM,year,fatalities,seriousInjuries})=>({id,name,x,y,km,offM,year,fatalities,seriousInjuries}))};
         // Truck hotspots inform the analysis profile only; no map markers.
       }
       if(!demo&&history[i])assessed.accidentHistory=history[i];
@@ -153,16 +153,20 @@ router.get('/route', async (req, res, next) => {
       assessed.hazards.sort((a,b)=>(a.km??0)-(b.km??0));
       return assessed;
     });
+    const roadJob=roadEnvironmentJobs.get(analysisId);
+    if(roadJob?.promise)await Promise.race([roadJob.promise,new Promise(resolve=>{const timer=setTimeout(resolve,8000);timer.unref?.();})]);
     enrichedRoutes.forEach((r,i)=>{
       if(!demo){r.delayS=null;r.adjustedDurationS=null;}
       r.environment=environment(r,i,demo,temporary,forecasts[i]);
       if(!demo){
-        const indicator=experimentalRouteScore(r,vehicleClass);
+        const indicator=segmentRouteScore(r,vehicleClass,roadJob?.value?.routes?.[i]);
         r.safety.score=indicator?.score??null;
         r.safety.level='unknown'; // Not a calibrated safety classification.
         r.safety.indicator=indicator;
         r.environment.score=indicator?.score??null;
         r.environment.scoreStatus=indicator?'experimental':'unavailable';
+        r.environment.profile=indicator?.profile??[null,null,null,null,null];
+        r.environment.profileVersion='segment-bounds-v1';
       }
     });
     if(!demo&&forecasts.some(f=>f?.status!=='ok'))warnings.push('일부 경로의 기상청 단기예보를 받지 못했습니다. 해당 값은 미수신으로 표시합니다.');

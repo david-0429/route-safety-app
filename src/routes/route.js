@@ -95,6 +95,7 @@ router.get('/route', async (req, res, next) => {
     const [a,b]=await Promise.all([geocode(String(from)),geocode(String(to))]);
     const geocodeMs=Date.now()-started;
     const candidates = await getRoutes(a, b);
+    const trafficFetchedAt=new Date().toISOString();
     const directionsMs=Date.now()-started-geocodeMs;
     const routes = demo ? candidates.map((r,i)=>simulateTraffic(r,i,scenario)).sort((a,b)=>a.trafficDurationS-b.trafficDurationS) : candidates;
 
@@ -181,7 +182,7 @@ router.get('/route', async (req, res, next) => {
     if(!demo)warnings.push('취약구간 근접 판정은 행정자료 양 끝 좌표를 이은 근사 선형이며 실제 도로와 일치하거나 통행 위험을 입증하지 않습니다.');
     const fastestIndex = enrichedRoutes.length ? 0 : null;
     const lowerRiskIndex = demo && enrichedRoutes.length ? enrichedRoutes.reduce((best,r,i)=>r.safety.score>enrichedRoutes[best].safety.score?i:best,0) : null;
-    const result = { timingMs:{geocode:geocodeMs,directions:directionsMs,forecast:forecastResult.ms,truck:truckResult.ms,history:historyResult.ms,winter:winterResult.ms,total:Date.now()-started}, recommendations:{fastestIndex,lowerRiskIndex}, from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, temporaryRisk:temporary, geometrySource: config.useMock ? "sample" : "kakao", trafficSource: demo ? "sample" : "kakao" };
+    const result = { trafficFetchedAt,timingMs:{geocode:geocodeMs,directions:directionsMs,forecast:forecastResult.ms,truck:truckResult.ms,history:historyResult.ms,winter:winterResult.ms,total:Date.now()-started}, recommendations:{fastestIndex,lowerRiskIndex}, from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, temporaryRisk:temporary, geometrySource: config.useMock ? "sample" : "kakao", trafficSource: demo ? "sample" : "kakao" };
     {result.aiId=randomUUID();if(aiInputs.size>=256)aiInputs.delete(aiInputs.keys().next().value);aiInputs.set(result.aiId,{routes:enrichedRoutes,expires:Date.now()+Math.max(config.routeCacheTtlMs,600000)});}
     if (cache.size >= 256) cache.delete(cache.keys().next().value);
     cache.set(key, { expires: Date.now() + config.routeCacheTtlMs, value: result });
@@ -196,7 +197,7 @@ router.get('/route', async (req, res, next) => {
       if(analysisJobs.size>=64)analysisJobs.delete(analysisJobs.keys().next().value);
       const promise=Promise.resolve().then(analyze).catch(()=>null);
       analysisJobs.set(analysisId,{promise,expires:Date.now()+600000});
-      return res.set('Cache-Control','no-store').json({analysisId,analysisStatus:'loading',timingMs:{geocode:geocodeMs,directions:directionsMs,total:Date.now()-started},recommendations:{fastestIndex:0,lowerRiskIndex:null},from:a,to:b,routes:initialRoutes,warnings:['경로 및 교통 조회 완료 · 위험 정보 분석 중'],mock:false,temporaryRisk:false,geometrySource:'kakao',trafficSource:'kakao'});
+      return res.set('Cache-Control','no-store').json({analysisId,analysisStatus:'loading',trafficFetchedAt,timingMs:{geocode:geocodeMs,directions:directionsMs,total:Date.now()-started},recommendations:{fastestIndex:0,lowerRiskIndex:null},from:a,to:b,routes:initialRoutes,warnings:['경로 및 교통 조회 완료 · 위험 정보 분석 중'],mock:false,temporaryRisk:false,geometrySource:'kakao',trafficSource:'kakao'});
     }
     const result=await analyze();
     res.set('Cache-Control','no-store').json(result);

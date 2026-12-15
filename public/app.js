@@ -54,17 +54,18 @@ function drawHazardMarkers(){
  if(!data)return;
  map.closeHazardPopup();hazardLayer.clearLayers();markers.clear();
  const groups=[];
+ const zoom=map.getZoom(),radius=zoom<=12?76:zoom<=14?56:zoom<=16?38:24;
  for(const h of visibleHazards()){
   if(!Number.isFinite(h.x)||!Number.isFinite(h.y))continue;
   const p=map.project([h.y,h.x]);
-  const g=groups.find(g=>Math.hypot(g.p.x-p.x,g.p.y-p.y)<26);
+  const g=groups.find(g=>Math.hypot(g.p.x-p.x,g.p.y-p.y)<radius);
   if(g)g.items.push(h);else groups.push({p,items:[h]});
  }
  for(const g of groups){
-  const h=g.items[0],multiple=g.items.length>1,color=multiple?'#475569':(kinds[h.kind]||kinds.other)[1];
-  const html='<span style="display:flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;background:'+color+';color:white;border:1px solid white;box-sizing:border-box;font:700 10px sans-serif;box-shadow:0 1px 2px #0002">'+(multiple?g.items.length:glyph(h.kind).replace('width="22" height="22"','width="13" height="13"'))+'</span>';
+  const h=g.items[0],multiple=g.items.length>1,overview=zoom<=14,color=multiple||overview?'#475569':(kinds[h.kind]||kinds.other)[1];
+  const html='<span style="display:flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;background:'+color+';color:white;border:1px solid white;box-sizing:border-box;font:700 10px sans-serif;box-shadow:0 1px 2px #0002">'+(multiple||overview?g.items.length:glyph(h.kind).replace('width="22" height="22"','width="13" height="13"'))+'</span>';
   const marker=L.marker([h.y,h.x],{icon:L.divIcon({className:'winter-dot',html,iconSize:[19,19],iconAnchor:[9,9]}),title:multiple?'위험 정보 '+g.items.length+'곳':h.title}).addTo(hazardLayer);
-  const popup=document.createElement('div');popup.style.cssText='display:inline-flex;flex-direction:column;gap:3px;padding:6px 8px;background:white;border:1px solid #dbe3ed;border-radius:8px;box-shadow:0 2px 6px #0002;font-size:11px;line-height:1.35;color:#263342;max-width:160px;white-space:normal;cursor:pointer';
+  const popup=document.createElement('div');popup.className='compact-hazard-popup';
   const name=document.createElement('strong'),road=document.createElement('span');
   name.textContent=multiple?'위험 정보 '+g.items.length+'곳':(kinds[h.kind]?.[0]||h.title);
   road.textContent=multiple?'확대하여 확인':h.roadName||h.title.split(' · ').slice(1).join(' · ')||'도로명 미확인';
@@ -75,7 +76,7 @@ function drawHazardMarkers(){
   for(const item of g.items)markers.set(item.id,marker);
  }
 }
-map.on('zoom_changed',()=>{if(data)drawHazardMarkers();});
+let hazardZoom=null;map.on('idle',()=>{const z=map.getZoom();if(data&&z!==hazardZoom){hazardZoom=z;drawHazardMarkers();}});
 map.on('click',()=>map.closeHazardPopup());
 function draw(fit=true) {
   layer.clearLayers(); markers.clear();
@@ -159,7 +160,7 @@ function renderList() {
 }
 
 function aiInsightCard(message,compact,title){const el=document.createElement("div");el.style.cssText="width:100%;box-sizing:border-box;text-align:left;background:#f0faf9;border:1px solid #d5e9e6;border-left:3px solid #398d85;border-radius:10px;padding:"+(compact?"8px":"14px")+";margin:6px 0;color:#344d4b";const head=document.createElement("div");head.textContent="✦ AI 분석";head.style.cssText="font-size:11px;font-weight:800;letter-spacing:.04em;color:#176b63;margin-bottom:8px";el.append(head);if(!compact&&title){const h=document.createElement("strong");h.textContent=title;h.style.cssText="display:block;font-size:16px;color:#234c47;margin-bottom:8px;line-height:1.45";el.append(h);}const body=document.createElement("div");body.style.cssText="font-size:"+(compact?"12px":"14px")+";line-height:1.7;overflow-wrap:anywhere";let value=String(message??"");if(compact&&data?.ai?.status==="ok"&&!/\*\*[^*\n]+\*\*/.test(value)){value=value.replace(/(?:[0-9]+(?:\.[0-9]+)?\s*(?:%|분|초|km|킬로미터)|정체 구간|소요시간|서행 구간|이동 시간|정체 비중)/,m=>"**"+m+"**");}const quoted=compact&&data?.ai?.status==="ok";if(quoted)body.append(document.createTextNode("“"));for(const part of value.split(/(\*\*[^*\n]+\*\*)/g)){if(part.startsWith("**")&&part.endsWith("**")&&part.length>4){const strong=document.createElement("strong");strong.textContent=part.slice(2,-2);strong.style.cssText="font-weight:750;color:#176b63";body.append(strong);}else body.append(document.createTextNode(part));}if(quoted)body.append(document.createTextNode("”"));el.append(body);return el;}
-function aiLine(i){const status=data?.ai?.status;if(status==="ok")return data.ai.summaries[i]||"AI 총평 없음";return ({loading:"AI 분석 중…",not_configured:"AI API 키 미등록",auth_error:"AI API 인증 실패",limited:"AI 호출 한도 도달 · 잠시 후 다시 검색",model_error:"AI 모델 설정 확인 필요",request_error:"AI 요청 설정 확인 필요",unavailable:"AI 분석 일시적으로 이용 불가"+(data?.ai?.code?" ("+data.ai.code+")":"")})[status]||"AI 총평 미제공";}
+function aiLine(i){const status=data?.ai?.status;if(status==="ok")return data.ai.summaries[i]||"AI 총평 없음";return ({loading:"AI 분석 중…",not_configured:"AI API 키 미등록",auth_error:"AI API 인증 실패",limited:"AI 호출 한도 도달 · 잠시 후 다시 검색",model_error:"AI 모델 설정 확인 필요",request_error:"AI 요청 설정 확인 필요",unavailable:"AI 분석 일시적으로 이용 불가 · 수신된 경로 정보는 아래에서 확인 가능"})[status]||"AI 총평 미제공";}
 async function loadAi(j){if(!j.aiId)return;j.ai={status:"loading"};try{const r=await fetch("/api/ai-summary/"+encodeURIComponent(j.aiId));j.ai=await r.json();}catch{j.ai={status:"unavailable"};}if(data===j)renderAnalysis();}
 async function loadRoadEnvironmentInfo(j){
  const deadline=Date.now()+120000;
@@ -253,7 +254,7 @@ function drawPlaceHistory(){const panel=$("placeHistory");panel.replaceChildren(
 for(const target of ["a","b"]){const el=$(target);const expand=()=>{placeTarget=target;placePanel.hidden=false;drawPlaceHistory();requestAnimationFrame(()=>map.invalidateSize());};el.addEventListener("focus",expand);el.addEventListener("click",expand);el.addEventListener("keydown",e=>{if(e.key==="Escape"){closePlace();el.blur();}if(e.key==="Enter"&&!e.isComposing){e.preventDefault();closePlace();el.blur();if($("a").value.trim()&&$("b").value.trim())search(true);else $(target==="a"?"b":"a").focus();}});}
 document.addEventListener("pointerdown",e=>{if(!e.target.closest(".bar"))closePlace();});
 
-function desktopLayout(){placePanel.hidden=true;requestAnimationFrame(()=>map.invalidateSize());}desktop.addEventListener("change",desktopLayout);desktopLayout();$("resetRoute").onclick=()=>{if($("go").disabled)return;resetDriveAlerts();setSheet(false);data=null;renderCategories();layer.clearLayers();$("a").value="";$("b").value="";$("details").hidden=true;$("routes").textContent="출발지와 목적지를 입력하고 검색해 주세요.";document.querySelector(".wrap").classList.remove("searched","editing");$("searchSummary").hidden=true;say("");$("a").focus();};
+function desktopLayout(){placePanel.hidden=true;requestAnimationFrame(()=>map.invalidateSize());}desktop.addEventListener("change",desktopLayout);desktopLayout();$("resetRoute").onclick=()=>{if($("go").disabled)return;resetDriveAlerts();setSheet(false);data=null;renderCategories();layer.clearLayers();hazardLayer.clearLayers();map.closeHazardPopup();$("a").value="";$("b").value="";$("details").hidden=true;$("routes").textContent="출발지와 목적지를 입력하고 검색해 주세요.";document.querySelector(".wrap").classList.remove("searched","editing");$("searchSummary").hidden=true;say("");$("a").focus();};
 
 $("mode").textContent="일반 데모 ⇄";$("mode").setAttribute("aria-label","군 데모로 전환");$("mode").removeAttribute("aria-pressed");
 const statusButton=$("sourceStatus");statusButton.onclick=async()=>{const d=$("sourceDialog"),body=$("sourceBody");body.textContent="데이터 연결 확인 중…";if(!d.open)d.showModal();statusButton.disabled=true;try{const res=await fetch("/api/diagnostics");if(!res.ok)throw Error();const s=await res.json();body.replaceChildren();const labels={ok:"응답 확인",no_data:"데이터 없음",auth_error:"인증 오류",unavailable:"연결 실패",not_configured:"설정 필요",http_response:"HTTP 응답 확인",http_error:"HTTP 오류",rate_limited:"요청 제한"};for(const [key,name] of [["traffic","국가교통정보센터"],["gyeonggi","경기도 교통정보"],["weather","기상청 도로날씨"]])body.append(detailRow(name,labels[s[key]?.status]||"미확인"));const winter=await fetch("/api/winter-inventory").then(r=>r.ok?r.json():null).catch(()=>null);for(const [k,label] of [["ice","결빙 취약구간"],["snow","적설 취약구간"]])body.append(detailRow(label,winter?.[k]?.status==="ok"?winter[k].count.toLocaleString("ko-KR")+"개 확보 (경로별 근접 매칭 지원)":"미확인"));body.append(detailRow("실시간 경로 탐색",s.kakaoDirections?.status==="ok"?"응답 확인":"미확인"));const p=document.createElement("p");p.textContent="API 응답 확인은 경로별 위험 정보 확보를 의미하지 않습니다.";body.append(p);if(s.checkedAt)body.append(detailRow("확인 시각",new Date(s.checkedAt).toLocaleString("ko-KR")));}catch{body.textContent="연결 상태를 확인하지 못했어요.";}finally{statusButton.disabled=false;}};$("sourceClose").onclick=()=>$("sourceDialog").close();

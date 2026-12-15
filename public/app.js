@@ -10,7 +10,7 @@ function say(t, err) { $("msg").textContent = t; $("msg").className = err ? "err
 function fmtTime(s) { var m = Math.round(s / 60); return m >= 60 ? Math.floor(m / 60) + "시간 " + (m % 60) + "분" : m + "분"; }
 
 var kinds={slope:['급경사','#d97706'],curve:['급커브','#7c3aed'],compound:['급경사·급커브','#b45309'],accident:['사고','#dc4949'],work:['공사','#b45309'],ice:['결빙 취약','#0786b5'],snow:['적설 취약','#7c3aed'],weather:['날씨','#7c3aed'],cctv:['CCTV','#475569'],other:['기타','#64748b']};
-var iconPaths={"slope":"<path d=\"M2 20 22 7v13H2M5 7l9 6m-5 0h5V8\"/>","curve":"<path d=\"M5 22V13a6 6 0 0 1 6-6h8M15 3l4 4-4 4M11 22v-8a1 1 0 0 1 1-1h7\"/>","compound":"<path d=\"M2 21 22 8v13H2M5 12V7a4 4 0 0 1 4-4h7m-3-2 3 2-3 3\"/>","snow":"<path d=\"M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M8 4l4 4 4-4M8 20l4-4 4 4\"/>","all":"<path d=\"m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5\"/>","accident":"<path d=\"M12 3 22 21H2ZM12 9v5m0 3v1\"/>","work":"<rect x=\"3\" y=\"6\" width=\"18\" height=\"9\" rx=\"1\"/><path d=\"m4 14 7-7m1 7 7-7M6 15v6m12-6v6\"/>","ice":"<path d=\"M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M8 4l4 4 4-4M8 20l4-4 4 4\"/>","weather":"<path d=\"M5 15a4 4 0 0 1 0-8 6 6 0 0 1 11-1 5 5 0 0 1 2 9ZM8 18l-2 3m7-3-2 3m7-3-2 3\"/>","cctv":"<rect x=\"2\" y=\"6\" width=\"13\" height=\"12\" rx=\"2\"/><path d=\"m15 10 7-4v12l-7-4\"/>","other":"<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v6m0 3v1\"/>"};
+var iconPaths={"slope":"<path d=\"M3 19h18V7L3 19Z\"/>","curve":"<path d=\"M5 22V13a6 6 0 0 1 6-6h8M15 3l4 4-4 4M11 22v-8a1 1 0 0 1 1-1h7\"/>","compound":"<path d=\"M2 21 22 8v13H2M5 12V7a4 4 0 0 1 4-4h7m-3-2 3 2-3 3\"/>","snow":"<path d=\"M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M8 4l4 4 4-4M8 20l4-4 4 4\"/>","all":"<path d=\"m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5\"/>","accident":"<path d=\"M12 3 22 21H2ZM12 9v5m0 3v1\"/>","work":"<rect x=\"3\" y=\"6\" width=\"18\" height=\"9\" rx=\"1\"/><path d=\"m4 14 7-7m1 7 7-7M6 15v6m12-6v6\"/>","ice":"<path d=\"M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M8 4l4 4 4-4M8 20l4-4 4 4\"/>","weather":"<path d=\"M5 15a4 4 0 0 1 0-8 6 6 0 0 1 11-1 5 5 0 0 1 2 9ZM8 18l-2 3m7-3-2 3m7-3-2 3\"/>","cctv":"<rect x=\"2\" y=\"6\" width=\"13\" height=\"12\" rx=\"2\"/><path d=\"m15 10 7-4v12l-7-4\"/>","other":"<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v6m0 3v1\"/>"};
 function glyph(kind){return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(iconPaths[kind]||iconPaths.other)+'</svg>';}
 const detailDialog=document.getElementById('hazardDialog');
 const detailBody=document.getElementById('hazardBody');
@@ -49,6 +49,34 @@ function renderEvents(){
   b.onclick=()=>{map.setView([h.y,h.x],Math.max(map.getZoom(),14));openHazard(h);};box.append(b);
  });
 }
+const hazardLayer=L.layerGroup().addTo(map);
+function drawHazardMarkers(){
+ if(!data)return;
+ map.closeHazardPopup();hazardLayer.clearLayers();markers.clear();
+ const groups=[];
+ for(const h of visibleHazards()){
+  if(!Number.isFinite(h.x)||!Number.isFinite(h.y))continue;
+  const p=map.project([h.y,h.x]);
+  const g=groups.find(g=>Math.hypot(g.p.x-p.x,g.p.y-p.y)<26);
+  if(g)g.items.push(h);else groups.push({p,items:[h]});
+ }
+ for(const g of groups){
+  const h=g.items[0],multiple=g.items.length>1,color=multiple?'#475569':(kinds[h.kind]||kinds.other)[1];
+  const html='<span style="display:flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;background:'+color+';color:white;border:1px solid white;box-sizing:border-box;font:700 10px sans-serif;box-shadow:0 1px 2px #0002">'+(multiple?g.items.length:glyph(h.kind).replace('width="22" height="22"','width="13" height="13"'))+'</span>';
+  const marker=L.marker([h.y,h.x],{icon:L.divIcon({className:'winter-dot',html,iconSize:[19,19],iconAnchor:[9,9]}),title:multiple?'위험 정보 '+g.items.length+'곳':h.title}).addTo(hazardLayer);
+  const popup=document.createElement('div');popup.style.cssText='display:inline-flex;flex-direction:column;gap:3px;padding:6px 8px;background:white;border:1px solid #dbe3ed;border-radius:8px;box-shadow:0 2px 6px #0002;font-size:11px;line-height:1.35;color:#263342;max-width:160px;white-space:normal;cursor:pointer';
+  const name=document.createElement('strong'),road=document.createElement('span');
+  name.textContent=multiple?'위험 정보 '+g.items.length+'곳':(kinds[h.kind]?.[0]||h.title);
+  road.textContent=multiple?'확대하여 확인':h.roadName||h.title.split(' · ').slice(1).join(' · ')||'도로명 미확인';
+  popup.append(name,road);popup.onclick=()=>map.closeHazardPopup();
+  if(multiple)marker.onClick(()=>map.setView([h.y,h.x],Math.min(18,map.getZoom()+2)));
+  else marker.bindCompactPopup(popup);
+  if(multiple&&map.getZoom()>=18)marker.bindCompactPopup(popup);
+  for(const item of g.items)markers.set(item.id,marker);
+ }
+}
+map.on('zoom_changed',()=>{if(data)drawHazardMarkers();});
+map.on('click',()=>map.closeHazardPopup());
 function draw(fit=true) {
   layer.clearLayers(); markers.clear();
   var order = data.routes.map(function (_, i) { return i; }).filter(function (i) { return i !== sel; }).concat(sel);
@@ -82,19 +110,7 @@ function draw(fit=true) {
       .bindTooltip(Object.assign(document.createElement("span"), {textContent:e[0].name})).addTo(layer);
   });
   var pts = data.routes[sel].path.map(function (p) { return [p[1], p[0]]; });
-  const displayed=visibleHazards();
-  displayed.forEach(h=>{
-   if(h.staticInventory){
-    const color=h.kind==="ice"?"#0786b5":"#7c3aed";
-    const node=document.createElement("div");node.style.cssText="padding:8px 12px;font-size:12px;max-width:180px;white-space:normal";node.textContent=h.title.split(" · ").slice(1).join(" · ")||"위치 이름 미확인";
-    const marker=L.marker([h.y,h.x],{icon:L.divIcon({className:"winter-dot",html:'<span style="display:flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;background:'+color+';color:white;border:1px solid white;box-sizing:border-box;box-shadow:0 1px 2px #0002">'+glyph(h.kind).replace('width="22" height="22"','width="13" height="13"')+'</span>',iconSize:[19,19],iconAnchor:[9,9]}),title:h.title}).bindPopup(node).addTo(layer);
-    markers.set(h.id,marker);return;
-   }
-   var color=(kinds[h.kind]||kinds.other)[1];
-   var node=document.createElement('div');node.textContent=h.title+' · '+h.detail;const more=document.createElement('button');more.className='popup-detail';more.textContent='상세 보기';more.onclick=()=>openHazard(h);node.append(document.createElement('br'),more);
-   var marker=L.marker([h.y,h.x],{icon:L.divIcon({className:'hazard-pin',html:'<span style="background:'+color+'">'+glyph(h.kind)+'</span>',iconSize:[36,42],iconAnchor:[18,40],popupAnchor:[0,-36]}),title:h.title,alt:h.title}).bindPopup(node).addTo(layer);
-   markers.set(h.id,marker);
-  });
+  drawHazardMarkers();
   if(fit){const mobile=matchMedia("(max-width:760px)").matches;const top=mobile?Math.max(110,($("searchSummary").getBoundingClientRect().bottom||document.querySelector(".sidebar .bar").getBoundingClientRect().bottom)+20):30;const bottom=mobile?Math.min($("routeSheet").getBoundingClientRect().height,innerHeight*.45)+30:30;map.fitBounds(L.latLngBounds(pts),{paddingTopLeft:[30,top],paddingBottomRight:[30,bottom]});}
 }
 
@@ -303,7 +319,9 @@ function renderAnalysis(){
  card.append(node("p","visual-note",mock?"예시":"— 는 미확보 · 교통 지표는 혼잡 비중 기반"));safety.append(card);});
  safety.append(node("strong","","분석 결과 상태"),node("p","visual-note",data.mock?"예시 지표 표시 완료":data.routes.some(x=>x.safety?.indicator)?"시범 비교지표 계산 완료":"지표 데이터 일부 미수신"));
   }
- const risk=panel("categoryRisk","주행 위험 분석");if(data.analysisStatus==="loading")risk.append(node("p","visual-note","기상·사고·취약구간 분석 중…"));const observed=hs.filter(h=>h.kind!=="cctv"),staticCount=observed.filter(h=>h.staticInventory).length;grid(risk,Object.entries(kinds).filter(([k])=>k!=="cctv"&&(data.mock||!["ice","snow"].includes(k))).map(([k,v])=>{const count=env.events?.[k]??0;return tile(v[0],mock?count+"건 (예시)":count?count+"건":"미확인",count?v[1]:"#929ba8",k);}));if(!data.mock&&r.winter){grid(risk,[tile("결빙 취약구간",r.winter.counts?.ice!=null?r.winter.counts.ice+"곳":"자료 미수신","#0786b5","ice"),tile("적설 취약구간",r.winter.counts?.snow!=null?r.winter.counts.snow+"곳":"자료 미수신","#7c3aed","snow")]);}
+ const risk=panel("categoryRisk","주행 위험 분석");if(data.analysisStatus==="loading")risk.append(node("p","visual-note","기상·사고·취약구간 분석 중…"));const observed=hs.filter(h=>h.kind!=="cctv"),staticCount=observed.filter(h=>h.staticInventory).length;const countLabel=v=>Number.isFinite(v)?v+"곳":"미수신";
+ const histLabel=v=>v?.status==="ok"?countLabel(v.count):v?.status==="partial"?"일부 조회 · "+(v.displayCount??0)+"곳 이상":"미수신";
+ grid(risk,[tile("일반 사고다발지역",histLabel(r.accidentHistory?.general),"#e34d59","accident"),tile("결빙 사고다발지역",histLabel(r.accidentHistory?.freezing),"#149bc2","ice"),tile("결빙 취약구간",countLabel(r.winter?.counts?.ice),"#0786b5","ice"),tile("적설 취약구간",countLabel(r.winter?.counts?.snow),"#7c3aed","snow"),tile("기온",Number.isFinite(weather?.temperatureC)?weather.temperatureC+"°C":"미수신","#149bc2","weather"),tile("강수 확률",Number.isFinite(weather?.precipitationProbability)?weather.precipitationProbability+"%":"미수신","#149bc2","weather"),tile("화물차 사고다발지역",r.truck?.status==="ok"?countLabel(r.truck.count):"미수신","#e34d59","accident"),tile("교통 반영 시간",time!==null?fmtTime(time):"미수신","#2879ef","all"),...['slope','curve'].map(kind=>{const el=tile(kinds[kind][0],'분석 중',kinds[kind][1],kind);el.querySelector('.visual-value').dataset.roadEnvironmentKind=kind;return el;})]);refreshRoadEnvironmentTiles();
  const tabs=node("div","visual-grid demo-tabs"),detail=node("div","");tabs.style.cssText="grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:12px 0";const all=Array.from(risk.children).slice(1);
  const groups={all:"AI",traffic:"교통",road:"도로",weather:"기상",event:"위험"};
  for(const [key,label] of Object.entries(groups)){const b=node("button","visual-tile",label);b.type="button";const symbol=node("span","");symbol.innerHTML=key==="all"?'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5zM19 2v4m-2-2h4"/></svg>':key==="traffic"?'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11l2-5h10l2 5M5 11h14a2 2 0 0 1 2 2v5H3v-5a2 2 0 0 1 2-2zM5 18v2m14-2v2M7 14h1m8 0h1"/></svg>':glyph(({road:"other",weather:"weather",event:"accident"})[key]);symbol.style.cssText="display:block;margin:0 auto 4px;width:20px;height:20px";b.prepend(symbol);b.onclick=()=>{for(const x of tabs.children){x.setAttribute("aria-pressed",String(x===b));x.style.background=x===b?"#2879ef":"#eef3f9";x.style.color=x===b?"white":"#334155";}for(const x of all)x.hidden=key!=="all";detail.replaceChildren();flow.hidden=key!=="traffic";if(key==="all"||key==="traffic")return;

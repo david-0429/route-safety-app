@@ -169,6 +169,7 @@ router.get('/route', async (req, res, next) => {
         r.environment.score=indicator?.score??null;
         r.environment.scoreStatus=indicator?'experimental':'unavailable';
         r.environment.profile=indicator?.profile??[null,null,null,null,null];
+        r.environment.safetyProfile=indicator?.safetyProfile??[null,null,null,null,null];
         r.environment.profileVersion='segment-bounds-v2';
         const re=roadJob?.value?.routes?.[i], rr=riskJob?.value?.routes?.[i];
         r.environment.finalAnalysis={roadStructure:{slope:re?.slope??null,curve:re?.curve??null},roadRisk:rr?{status:rr.status,min:rr.min,max:rr.max,count:rr.count,vehicleCode:rr.vehicleCode}:null,scoreRange:indicator?[indicator.score,indicator.upperScore]:null,observedProfile:indicator?.observedProfile??null,coverage:indicator?.coverage??null,accidentSource:indicator?.accidentSource??null,externalCoverage:indicator?.externalCoverage??null,segmentSummary:indicator?.segments?.length?{count:indicator.segments.length,peakLow:Math.max(...indicator.segments.map(s=>s.low)),peakHigh:Math.max(...indicator.segments.map(s=>s.high)),highRiskDistanceM:indicator.segments.reduce((a,s)=>a+(s.low>=60?s.endM-s.startM:0),0)}:null};

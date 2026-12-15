@@ -1,3 +1,4 @@
+import { loadRoadEnvironment, matchRoadEnvironment } from '../services/roadEnvironment.js';
 import { inventory } from '../services/winter-inventory.js';
 import { matchWinterRoute } from '../services/winter-route.js';
 import { getTruckHotspotsForRoutes } from '../services/truck-hotspots.js';
@@ -157,6 +158,26 @@ router.get('/route', async (req, res, next) => {
   } catch (err) {
     next(err);
   }
+});
+
+
+let roadTestCache,roadTestPending;
+router.get('/road-environment-match-test',async(_req,res)=>{
+ if(config.useMock)return res.json({status:'disabled_in_mock'});
+ if(roadTestCache&&Date.now()-roadTestCache.time<600000)return res.json(roadTestCache.value);
+ if(!roadTestPending)roadTestPending=(async()=>{
+ const data=await loadRoadEnvironment();
+ const pairs=[['안양 석수동','126.8992256668,37.4147321578','126.9004538918,37.4142865038'],['인천 청라·가정','126.6360696761,37.5198600448','126.6779279756,37.5228462073'],['서울역 → 강남역','서울역','강남역']];
+ const results=[];
+ for(const [name,from,to] of pairs){
+ try{const [a,b]=await Promise.all([geocode(from),geocode(to)]);const routes=await getRoutes(a,b);
+ results.push({name,routes:routes.map(r=>({distanceM:r.distanceM,vertexCount:r.path?.length??0,...matchRoadEnvironment(r.path,data.items)}))});
+ }catch{results.push({name,status:'route_unavailable'});}
+ }
+ const value={status:data.status,sources:data.sources,normalized:data.items.length,checkedAt:data.checkedAt,results,note:'Proximity candidates only; not verified road identity or current hazards.'};
+ roadTestCache={time:Date.now(),value};return value;
+ })().finally(()=>{roadTestPending=null;});
+ res.json(await roadTestPending);
 });
 
 export default router;

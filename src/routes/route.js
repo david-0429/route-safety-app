@@ -187,12 +187,12 @@ router.get('/road-risk-route-test',async(_req,res)=>{
  if(!key)return res.json({status:'not_configured'});
  if(riskRouteCache&&Date.now()-riskRouteCache.time<600000)return res.json(riskRouteCache.value);
  if(!riskRoutePending)riskRoutePending=(async()=>{
- const results=[];let calls=0;
- for(const [from,to] of [['서울역','강남역'],['서울역','수원역']]){
+ const results=[];let calls=0;const deadline=Date.now()+18000;
+ for(const [from,to] of [['서울역','강남역']]){
  try{
  const [a,b]=await Promise.all([geocode(from),geocode(to)]);
  const routes=await getRoutes(a,b);
- for(const r of routes.slice(0,2)){
+ for(const r of routes.slice(0,1)){
  const p=r.path;
  if(!Array.isArray(p)||p.length<2||!p.every(v=>Array.isArray(v)&&v.length===2&&v.every(Number.isFinite)&&v[0]>=124&&v[0]<=132&&v[1]>=33&&v[1]<=39)){results.push({from,to,status:'invalid_path'});continue;}
  const chunks=[];let chunk=[];
@@ -203,11 +203,11 @@ router.get('/road-risk-route-test',async(_req,res)=>{
  for(const [i,c] of chunks.entries()){
  let received=0,total=null;
  try{for(let page=1;page<=20;page++){
- if(calls>=60)throw Error('test_call_budget');
+ if(calls>=6||Date.now()>=deadline)throw Error('test_call_budget');
  calls++;
  const u=new URL('https://apis.data.go.kr/B552061/roadDgdgrLink/getRestRoadDgdgrLink');
  u.search=new URLSearchParams({ServiceKey:key,searchLineString:wkt(c),vhctyCd:'01',type:'json',numOfRows:'100',pageNo:String(page)});
- const response=await fetch(u,{signal:AbortSignal.timeout(15000),redirect:'error'});
+ const response=await fetch(u,{signal:AbortSignal.timeout(Math.max(1,Math.min(6000,deadline-Date.now()))),redirect:'error'});
  if(!response.ok)throw Error('http_'+response.status);
  const d=await response.json();
  if(String(d.resultCode)!=='00')throw Error('api_result_error');

@@ -327,7 +327,7 @@ function renderAnalysis(){
  const palette=routeColors;
 
  const examples=data.routes.map((x,i)=>({name:String.fromCharCode(65+i),score:x.environment?.score??null,time:fmtTime(x.trafficDurationS??x.durationS),dist:(x.distanceM/1000).toFixed(1),color:palette[i%palette.length],v:x.safety?.indicator?.safetyProfile??(data.mock?x.environment?.profile?.map(v=>Number.isFinite(v)?100-v:null):null)??null,coverage:x.safety?.indicator?.observedProfile?.map(p=>p.coverage)??null,summary:aiLine(i)}));
- const axes=data.mock?["일반사고 안전도","기상 안전도","교통 안전도","결빙사고 안전도","화물차 안전도"]:["사고이력 안전도","도로구조 안전도","기상 안전도","교통 안전도","도로지수 안전도"],icons=data.mock?["accident","weather","all","ice","accident"]:["accident","slope","weather","all","other"];
+ const axes=data.mock?["일반 사고","기상 여건","교통 흐름","결빙 이력","화물차 사고"]:["사고 이력","도로 구조","기상 여건","교통 흐름","도로 위험수준"],icons=data.mock?["accident","weather","all","ice","accident"]:["accident","slope","weather","all","other"];
  {
  
  const cards=node("div","visual-grid comparison-cards");cards.style.cssText="grid-template-columns:repeat("+Math.min(3,examples.length)+",minmax(0,1fr));gap:7px";

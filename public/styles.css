@@ -100,30 +100,3 @@ dialog{border:0;border-radius:20px;padding:24px;width:min(480px,calc(100% - 32px
  .comparison-cards{grid-template-columns:1fr !important}
  .comparison-cards>div{padding:12px !important}
 }
-
-/* SafeRoute: compact optional right-side panel. The map stays fully interactive. */
-.right-info-panel{position:absolute;top:16px;right:12px;z-index:460;width:min(248px,calc(100% - 32px));max-height:min(48vh,380px);overflow:auto;background:rgba(255,255,255,.97);border:1px solid #e2e7ec;border-radius:12px;box-shadow:0 3px 16px #10203020;color:#273442;font-size:12px}
-.right-info-panel[hidden]{display:none!important}
-.right-info-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px 6px}
-.right-info-head strong{font-size:13px}
-.right-info-head button{border:0;background:transparent;color:#697887;font-size:22px;line-height:1;padding:0 3px;cursor:pointer}
-.right-info-content{padding:0 10px 10px}
-.right-info-row{display:flex;align-items:center;gap:7px;width:100%;padding:7px 1px;color:#334155;font-size:12px;text-align:left;border:0;border-top:1px solid #eef1f4;background:transparent}
-button.right-info-row{cursor:pointer}
-.right-info-row b{margin-left:auto;font-size:11px;color:#68747c;white-space:nowrap;font-weight:600}
-.right-info-muted{font-size:11px;color:#74808d;margin:5px 0 0;line-height:1.45}
-.right-info-symbol{width:19px;height:19px;display:grid;place-items:center;flex:none;color:#475569}
-.right-info-symbol svg{width:17px;height:17px}
-.safety-hazard-icon{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:white;border:1.5px solid #526479;box-shadow:0 1px 6px #10203033;color:#30455a;cursor:pointer}
-.safety-hazard-icon svg{width:17px;height:17px}
-.safety-hazard-cluster{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#334155;border:2px solid white;box-shadow:0 1px 7px #10203045;color:white;font:bold 12px/1 system-ui;cursor:pointer}
-.safety-hazard-peek{display:flex;align-items:center;gap:6px;white-space:nowrap;padding:4px 8px;font:600 12px/1.35 system-ui;color:#253448}
-.safety-hazard-peek svg{width:16px;height:16px}
-@media(max-width:760px){
- .right-info-panel{top:calc(max(10px,env(safe-area-inset-top)) + 110px);right:9px;width:min(172px,46vw);max-height:min(32dvh,230px);border-radius:10px}
- .right-info-head{padding:7px 8px 4px}.right-info-head strong{font-size:12px}
- .right-info-content{padding:0 8px 8px}
- .right-info-row{font-size:11px;padding:6px 0}
- .right-info-muted{font-size:10px}
- .safety-hazard-icon{width:26px;height:26px}
-}

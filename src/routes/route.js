@@ -1,5 +1,4 @@
 import { loadRoadEnvironment, matchRoadEnvironment } from '../services/roadEnvironment.js';
-import { getRoadRiskForRoute } from '../services/roadRisk.js';
 import { inventory } from '../services/winter-inventory.js';
 import { matchWinterRoute } from '../services/winter-route.js';
 import { getTruckHotspotsForRoutes } from '../services/truck-hotspots.js';
@@ -52,7 +51,7 @@ router.get('/route', async (req, res, next) => {
     if (!from || !to) throw new HttpError(400, 'from, to 값을 모두 입력해 주세요');
 
     const demo = config.useMock;
-    const temporary = demo || process.env.USE_TEMP_RISK_DATA === 'true';
+    const temporary = demo || process.env.USE_TEMP_RISK_DATA !== 'false';
     const hour = Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Seoul",hour:"2-digit",hourCycle:"h23"}).format(new Date()));
     const scenario = (hour>=7&&hour<10)||(hour>=17&&hour<20)?"rush":hour<6||hour>=23?"clear":"normal";
     const key = JSON.stringify([from,to,demo,temporary,scenario]);
@@ -97,15 +96,12 @@ router.get('/route', async (req, res, next) => {
       return {status:'ok',weather:{...primary.weather,coverage:ok.length+'/3 지점',points},points};
     }));
     const timed=async(fn)=>{const t=Date.now();const value=await fn();return {value,ms:Date.now()-t};};
-    const [forecastResult,truckResult,historyResult,winterResult,roadEnvironmentResult,roadRiskResult]=await Promise.all([
+    const [forecastResult,truckResult,historyResult,winterResult]=await Promise.all([
       timed(()=>forecastTask),timed(()=>demo?routes.map(()=>null):getTruckHotspotsForRoutes(routes)),
       timed(()=>demo?routes.map(()=>null):getAccidentHistoryForRoutes(routes)),
-      timed(()=>routes.map(r=>demo?null:matchWinterRoute(r.path))),
-      timed(async()=>{if(demo)return null;try{return await loadRoadEnvironment();}catch{return {status:'unavailable',items:[],sources:[]};}}),
-      timed(()=>demo?routes.map(()=>null):Promise.all(routes.map(r=>getRoadRiskForRoute(r.path).catch(()=>({status:'unavailable',gradeCounts:null,segments:[]})))))
+      timed(()=>routes.map(r=>demo?null:matchWinterRoute(r.path)))
     ]);
     const forecasts=forecastResult.value,truck=truckResult.value,history=historyResult.value,winter=winterResult.value;
-    const roadSource=roadEnvironmentResult.value,roadRisk=roadRiskResult.value;
 
     const enrichedRoutes = routes.map((route,i) => {
       const assessed=assess(route,hazards,temporary?{traffic:demo?'sample':'kakao',weather:'sample',ice:demo?'sample':'administrative_inventory'}:coverage,{mock:temporary});
@@ -114,16 +110,6 @@ router.get('/route', async (req, res, next) => {
         // Truck hotspots inform the analysis profile only; no map markers.
       }
       if(!demo&&history[i])assessed.accidentHistory=history[i];
-      if(!demo){
-        const matched=matchRoadEnvironment(route.path,roadSource.items||[]);
-        assessed.roadEnvironment={status:roadSource.status,source:'police_safetydata',counts:roadSource.status==='unavailable'?null:matched.counts,groups:matched.groups||[],radiusM:50};
-        // These are historical proximity candidates, not confirmed current road conditions.
-        if(roadSource.status!=='unavailable')for(const group of (matched.groups||[])){
-          const kind=group.kinds.length>1?'compound':group.kinds[0];
-          assessed.hazards.push({id:'road-env-'+group.ids.join('-'),kind,title:kind==='compound'?'급경사·급커브':kind==='slope'?'급경사':'급커브',detail:'과거 등록된 도로환경 정보 · 동일 도로/진행 방향 미검증',x:group.point[0],y:group.point[1],km:group.routeOffsetM/1000,offM:group.distanceM,source:'경찰청 교통안전정보',staticInventory:true,proximity:group.proximity,recordCount:group.recordCount,roadEnvironment:true});
-        }
-        assessed.roadRisk=roadRisk[i]||{status:'unavailable'};
-      }
       if(!demo&&winter[i]){
         assessed.hazards=[...assessed.hazards,...winter[i].matches].sort((a,b)=>a.km-b.km);
         assessed.safety.coverage.ice=winter[i].status;
@@ -146,13 +132,11 @@ router.get('/route', async (req, res, next) => {
     });
     if(!demo&&forecasts.some(f=>f?.status!=='ok'))warnings.push('일부 경로의 기상청 단기예보를 받지 못했습니다. 해당 값은 미수신으로 표시합니다.');
     if(!demo&&winter.some(w=>w?.status!=='ok'))warnings.push('일부 결빙·적설 취약구간 자료를 불러오지 못했습니다.');
-    if(!demo&&roadSource.status!=='ok')warnings.push('급경사·급커브 도로환경 자료가 일부 미수신 또는 이전 캐시 상태입니다.');
-    if(!demo&&roadRisk.some(x=>x?.status!=='ok'))warnings.push('도로위험지수는 미수신 또는 일부 구간만 조회되었습니다. 안전도 점수에 반영하지 않습니다.');
     if(!demo&&history.some(x=>x?.general?.status!=='ok'||x?.freezing?.status!=='ok'))warnings.push('과거 사고다발지역의 일부 지역 조회가 완료되지 않았습니다. 미확보 자료는 0건으로 처리하지 않습니다.');
     if(!demo)warnings.push('취약구간 근접 판정은 행정자료 양 끝 좌표를 이은 근사 선형이며 실제 도로와 일치하거나 통행 위험을 입증하지 않습니다.');
     const fastestIndex = enrichedRoutes.length ? 0 : null;
     const lowerRiskIndex = demo && enrichedRoutes.length ? enrichedRoutes.reduce((best,r,i)=>r.safety.score>enrichedRoutes[best].safety.score?i:best,0) : null;
-    const result = { timingMs:{geocode:geocodeMs,directions:directionsMs,forecast:forecastResult.ms,truck:truckResult.ms,history:historyResult.ms,winter:winterResult.ms,roadEnvironment:roadEnvironmentResult.ms,roadRisk:roadRiskResult.ms,total:Date.now()-started}, recommendations:{fastestIndex,lowerRiskIndex}, from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, temporaryRisk:temporary, geometrySource: config.useMock ? "sample" : "kakao", trafficSource: demo ? "sample" : "kakao" };
+    const result = { timingMs:{geocode:geocodeMs,directions:directionsMs,forecast:forecastResult.ms,truck:truckResult.ms,history:historyResult.ms,winter:winterResult.ms,total:Date.now()-started}, recommendations:{fastestIndex,lowerRiskIndex}, from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, temporaryRisk:temporary, geometrySource: config.useMock ? "sample" : "kakao", trafficSource: demo ? "sample" : "kakao" };
     {result.aiId=randomUUID();if(aiInputs.size>=256)aiInputs.delete(aiInputs.keys().next().value);aiInputs.set(result.aiId,{routes:enrichedRoutes,expires:Date.now()+Math.max(config.routeCacheTtlMs,600000)});}
     if (cache.size >= 256) cache.delete(cache.keys().next().value);
     cache.set(key, { expires: Date.now() + config.routeCacheTtlMs, value: result });

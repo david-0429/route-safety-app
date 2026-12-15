@@ -317,8 +317,8 @@ function renderAnalysis(){
  const colors={free:"#16a36a",slow:"#e9a323",heavy:"#e34d59",unknown:"#929ba8"},names={free:"원활",slow:"서행",heavy:"정체",unknown:"미확인"};
  const valid=ss.filter(x=>Number.isFinite(x.distanceM)&&x.distanceM>0),covered=valid.reduce((sum,x)=>sum+x.distanceM,0),total=Math.max(covered,r.distanceM||0);
  const amounts={free:0,slow:0,heavy:0,unknown:Math.max(0,total-covered)};
- let speedDistance=0,speedHours=0,offset=0;const jams=[];
- for(const seg of valid){const state=Object.hasOwn(colors,seg.state)?seg.state:"unknown";amounts[state]+=seg.distanceM;if(state!=="unknown"&&Number.isFinite(seg.speedKmh)&&seg.speedKmh>0){speedDistance+=seg.distanceM;speedHours+=seg.distanceM/seg.speedKmh;}if(state==="heavy"){const prev=jams.at(-1);if(prev&&prev.end===offset){prev.end+=seg.distanceM;prev.parts.push(seg);}else jams.push({start:offset,end:offset+seg.distanceM,parts:[seg]});}offset+=seg.distanceM;}
+ let speedDistance=0,speedHours=0,trafficOffset=0;const jams=[];
+ for(const seg of valid){const state=Object.hasOwn(colors,seg.state)?seg.state:"unknown";amounts[state]+=seg.distanceM;if(state!=="unknown"&&Number.isFinite(seg.speedKmh)&&seg.speedKmh>0){speedDistance+=seg.distanceM;speedHours+=seg.distanceM/seg.speedKmh;}if(state==="heavy"){const prev=jams.at(-1);if(prev&&prev.end===trafficOffset){prev.end+=seg.distanceM;prev.parts.push(seg);}else jams.push({start:trafficOffset,end:trafficOffset+seg.distanceM,parts:[seg]});}trafficOffset+=seg.distanceM;}
  const pct=k=>total?Math.round(amounts[k]/total*100):null;
  const known=amounts.free+amounts.slow+amounts.heavy;
  const hero=node("div","traffic-hero");const main=node("div","");main.append(node("small","","교통 반영 예상시간"),node("strong","",Number.isFinite(r.trafficDurationS)?fmtTime(r.trafficDurationS):"미수신"),node("small","",km(r.distanceM)));hero.append(main);const side=node("div","");side.append(node("small","","정체 구간"),node("strong","",known?pct("heavy")+"%":"—"),node("small","",known?km(amounts.heavy):"교통정보 미확보"));hero.append(side);traffic.append(hero);

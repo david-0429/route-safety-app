@@ -217,6 +217,31 @@ app.get('/api/road-environment-audit',async (_req,res)=>{
  res.json(await roadAuditPending);
 });
 
+let roadRiskTestCache, roadRiskTestPending;
+app.get('/api/road-risk-test', async (_req,res)=>{
+ const key=process.env.KOROAD_RISK_API_KEY;
+ if(!key)return res.json({status:'not_configured'});
+ if(roadRiskTestCache&&Date.now()-roadRiskTestCache.time<300000)return res.json(roadRiskTestCache.value);
+ if(!roadRiskTestPending)roadRiskTestPending=(async()=>{
+ const start=Date.now();
+ const url=new URL('https://apis.data.go.kr/B552061/roadDgdgrLink/getRestRoadDgdgrLink');
+ url.search=new URLSearchParams({ServiceKey:key,searchLineString:'LineString(126.9877427718531 37.571846624073224,126.9878281347612 37.572345363517954)',vhctyCd:'01',type:'json',numOfRows:'10',pageNo:'1'});
+ let value;
+ try{
+ const r=await fetch(url,{signal:AbortSignal.timeout(20000),redirect:'error'});
+ const raw=await r.text();
+ let parsed;try{parsed=JSON.parse(raw);}catch{}
+ const header=parsed?.response?.header??parsed?.header;
+ const resultCode=header?.resultCode??parsed?.resultCode??raw.match(/<(?:resultCode|returnReasonCode)>([^<]+)</)?.[1]??null;
+ const redact=s=>s.split(key).join('[REDACTED]').split(encodeURIComponent(key)).join('[REDACTED]').replace(/(servicekey\s*[=:]\s*)[^&\s<"]+/gi,'$1[REDACTED]');
+ value={status:r.ok&&String(resultCode)==='00'?'ok':'unverified_or_error',httpStatus:r.status,resultCode,contentType:r.headers.get('content-type'),responsePreview:redact(raw).slice(0,12000)};
+ }catch(e){value={status:'unavailable',errorType:e.name};}
+ value.elapsedMs=Date.now()-start;value.checkedAt=new Date().toISOString();
+ roadRiskTestCache={time:Date.now(),value};return value;
+ })().finally(()=>{roadRiskTestPending=null;});
+ res.json(await roadRiskTestPending);
+});
+
 app.get('/api/map-config',(_req,res)=>res.set('Cache-Control','no-store').json({key:process.env.KAKAO_JS_KEY||null}));
 app.get('/api/auth-config', (_req,res)=>{const url=process.env.SUPABASE_URL||'',key=process.env.SUPABASE_PUBLISHABLE_KEY||'';res.set('Cache-Control','no-store').json(/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url)&&key.startsWith('sb_publishable_')?{url,key}:{url:null,key:null});});
 app.get('/api/health', (_req, res) => res.json({ ok: true, mock: config.useMock }));

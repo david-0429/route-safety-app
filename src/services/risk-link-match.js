@@ -23,6 +23,7 @@ export function matchRiskLinks(path,dist,rows){
  const link={a,dx,dy,len,risk};
  for(let x=Math.floor((Math.min(a[0],b[0])-15)/cell);x<=Math.floor((Math.max(a[0],b[0])+15)/cell);x++)for(let y=Math.floor((Math.min(a[1],b[1])-15)/cell);y<=Math.floor((Math.max(a[1],b[1])+15)/cell);y++){const k=x+':'+y;if(!grid.has(k))grid.set(k,[]);grid.get(k).push(link);}
  }}
+ const projected=path.map(project);
  const lengths=path.slice(1).map((p,i)=>distanceM(path[i],p)),total=lengths.reduce((a,b)=>a+b,0);if(!total)return [];
  let i=0,offset=0;const out=[];
  for(let start=0;start<dist;start+=100){
@@ -31,7 +32,7 @@ export function matchRiskLinks(path,dist,rows){
  const len=Math.min(10,end-pos),target=(pos+len/2)*total/dist;
  while(i<lengths.length-1&&offset+lengths[i]<=target){offset+=lengths[i++];}
  if(!lengths[i])continue;
- const a=project(path[i]),b=project(path[i+1]),dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy);if(!l)continue;
+ const a=projected[i],b=projected[i+1],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy);if(!l)continue;
  const t=(target-offset)/lengths[i],p=[a[0]+t*dx,a[1]+t*dy];
  let best=null;
  for(const q of grid.get(Math.floor(p[0]/cell)+':'+Math.floor(p[1]/cell))||[]){

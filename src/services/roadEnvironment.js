@@ -53,10 +53,12 @@ function inside(p,ring){let yes=false;for(let i=0,j=ring.length-1;i<ring.length;
 export function matchRoadEnvironment(path,items,radius=50){
  if(!Array.isArray(path)||path.length<2||!path.every(valid))return {status:'invalid_path',matches:[]};
  const lat=path[Math.floor(path.length/2)][1],p=path.map(x=>project(x,lat)),matches=[];
+ const routeBounds=p.reduce((b,v)=>[Math.min(b[0],v[0]),Math.min(b[1],v[1]),Math.max(b[2],v[0]),Math.max(b[3],v[1])],[Infinity,Infinity,-Infinity,-Infinity]);
  const cumulative=[0];for(let i=1;i<p.length;i++)cumulative.push(cumulative[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]));
  for(const h of items){
  const g=h.geometry,lines=(g.type==='Point'?[[g.coordinates]]:g.type==='LineString'?[g.coordinates]:g.coordinates).map(r=>r.map(x=>project(x,lat)));
  const vertices=lines.flat(),bounds=vertices.reduce((b,v)=>[Math.min(b[0],v[0]),Math.min(b[1],v[1]),Math.max(b[2],v[0]),Math.max(b[3],v[1])],[Infinity,Infinity,-Infinity,-Infinity]);
+ if(bounds[2]<routeBounds[0]-radius||bounds[0]>routeBounds[2]+radius||bounds[3]<routeBounds[1]-radius||bounds[1]>routeBounds[3]+radius)continue;
  let best=Infinity, along=0;
  for(let i=1;i<p.length;i++){
  const a=p[i-1],b=p[i];

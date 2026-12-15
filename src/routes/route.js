@@ -184,8 +184,8 @@ router.get('/route', async (req, res, next) => {
     const lowerRiskIndex = demo && enrichedRoutes.length ? enrichedRoutes.reduce((best,r,i)=>r.safety.score>enrichedRoutes[best].safety.score?i:best,0) : null;
     const result = { trafficFetchedAt,timingMs:{geocode:geocodeMs,directions:directionsMs,forecast:forecastResult.ms,truck:truckResult.ms,history:historyResult.ms,winter:winterResult.ms,total:Date.now()-started}, recommendations:{fastestIndex,lowerRiskIndex}, from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, temporaryRisk:temporary, geometrySource: config.useMock ? "sample" : "kakao", trafficSource: demo ? "sample" : "kakao" };
     {result.aiId=randomUUID();if(aiInputs.size>=256)aiInputs.delete(aiInputs.keys().next().value);aiInputs.set(result.aiId,{routes:enrichedRoutes,expires:Date.now()+Math.max(config.routeCacheTtlMs,600000)});}
-    if (cache.size >= 256) cache.delete(cache.keys().next().value);
-    cache.set(key, { expires: Date.now() + config.routeCacheTtlMs, value: result });
+    if(demo){if (cache.size >= 256) cache.delete(cache.keys().next().value);
+    cache.set(key, { expires: Date.now() + config.routeCacheTtlMs, value: result });}
     return result;
     };
     if(progressive){

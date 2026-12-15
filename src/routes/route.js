@@ -52,7 +52,7 @@ router.get('/route', async (req, res, next) => {
     if (!from || !to) throw new HttpError(400, 'from, to 값을 모두 입력해 주세요');
 
     const demo = config.useMock;
-    const temporary = demo || process.env.USE_TEMP_RISK_DATA !== 'false';
+    const temporary = demo || process.env.USE_TEMP_RISK_DATA === 'true';
     const hour = Number(new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Seoul",hour:"2-digit",hourCycle:"h23"}).format(new Date()));
     const scenario = (hour>=7&&hour<10)||(hour>=17&&hour<20)?"rush":hour<6||hour>=23?"clear":"normal";
     const key = JSON.stringify([from,to,demo,temporary,scenario]);

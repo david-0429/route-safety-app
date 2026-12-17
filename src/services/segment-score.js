@@ -21,14 +21,24 @@ function aggregate(s,key,dist){
  const exposure=1-Math.exp(-s.reduce((a,x)=>a+x[key]*x.seconds/3600,0));
  return clamp(.3*mean+.25*tail/(dist*.1)+.15*sorted[0][key]+.15*high+.15*exposure);
 }
-export function segmentRouteScore(r,vehicleClass='heavy',road=null,external=null){
+export function segmentRouteScore(r,vehicleClass='heavy',road=null,external=null,archive=null){
  const dist=r.distanceM;if(!r.environment||!finite(dist)||dist<=0||dist>2000000)return null;
  const heavy=vehicleClass!=='light',history=heavy?r.truck:r.accidentHistory?.general;
  const matches=history?.matches||[],hazards=r.hazards||[],structure=road?.hazards||[];
  const groups=[structure.filter(h=>h.kind==='slope'||h.kind==='compound'),structure.filter(h=>h.kind==='curve'||h.kind==='compound'),hazards.filter(h=>h.staticInventory&&h.kind==='ice'),hazards.filter(h=>h.staticInventory&&h.kind==='snow')];
  const traffic=[];let offset=0;
  for(const t of r.trafficSegments||[]){if(!finite(t.distanceM)||t.distanceM<=0)continue;traffic.push({...t,start:offset,end:offset+t.distanceM});offset+=t.distanceM;}
- const links=matchRiskLinks(r.path,dist,external?.rows);
+ const links=matchRiskLinks(r.path,dist,external?.rows,archive?.rows);
+ // Experimental, capped local history adjustment. These are not live disruptions.
+ const historical=new Map();
+ const adjustments={accident:.02,work:.01,other:.01};
+ for(const e of archive?.ranges||[]){
+   if(!finite(e.start)||!finite(e.end)||e.start>=e.end||!Object.hasOwn(adjustments,e.kind))continue;
+   for(let i=Math.max(0,Math.floor(e.start/100));i*100<Math.min(e.end,dist);i++){
+     if(!historical.has(i))historical.set(i,new Set());
+     historical.get(i).add(e.kind);
+   }
+ }
  const points=r.environment.weather?.points||[],segments=[];let ti=0;
  const duration=r.trafficDurationS??r.durationS;
  for(let start=0;start<dist;start+=100){
@@ -41,16 +51,19 @@ export function segmentRouteScore(r,vehicleClass='heavy',road=null,external=null
  const g=mix(parts,[.3,.3,.25,.15]);
  const wp=points[Math.round(mid/dist*2)],w=weather(wp?.status==='ok'?wp.weather:null);
  const link=links[segments.length],d=link?[link.low,link.high]:[0,1];
+ const records=[...(historical.get(segments.length)||[])];
+ const adjustment=Math.min(.03,records.reduce((n,k)=>n+adjustments[k],0));
  const factors=[a,g,w,tr,d], base=mix(factors,weights);
  const met=wp?.status==='ok'?wp.weather:null;
  const cold=pair(finite(met?.temperatureC)?clamp((2-met.temperatureC)/10):null),wet=pair(finite(met?.precipitationProbability)?clamp(met.precipitationProbability/100):null);
  const interaction=[0,1].map(k=>.35*parts[0][k]*parts[2][k]*cold[k]*wet[k]+.25*parts[1][k]*wet[k]+.30*parts[2][k]*cold[k]*wet[k]);
- const [lo,hi]=base.map((b,k)=>clamp(1-(1-b)*Math.exp(-interaction[k])));
- segments.push({start,end,length,seconds,lo,hi,factors,parts,link});
+ const [lo,hi]=base.map((b,k)=>clamp(1-(1-b)*(1-adjustment)*Math.exp(-interaction[k])));
+ segments.push({start,end,length,seconds,lo,hi,factors,parts,link,records});
  }
  const lo=aggregate(segments,'lo',dist),hi=aggregate(segments,'hi',dist);
  const profile=weights.map((_,i)=>segments.every(s=>s.factors[i][0]===s.factors[i][1])?round(100*segments.reduce((a,s)=>a+s.factors[i][0]*s.length,0)/dist):null);
  const observed=weights.map((_,i)=>{let known=0,sum=0;for(const s of segments){if(i===4){const c=s.link?.coverage??0;known+=s.length*c;sum+=s.length*(s.link?.low??0);}else if(i===1){s.parts.forEach((p,j)=>{if(p[0]===p[1]){const n=s.length*[.3,.3,.25,.15][j];known+=n;sum+=n*p[0];}});}else if(s.factors[i][0]===s.factors[i][1]){known+=s.length;sum+=s.length*s.factors[i][0];}}return {value:known>0?round(100*sum/known):null,coverage:round(100*known/dist)};});
  const coverage=round(100*segments.reduce((a,s)=>a+(1-(s.hi-s.lo))*s.length,0)/dist);
- return {score:coverage>0?Math.floor(100*(1-hi)):null,upperScore:Math.ceil(100*(1-lo)),coverage,profile,observedProfile:observed,safetyProfile:observed.map(p=>p.value===null?null:round(100-p.value)),accidentSource:heavy?'truck':'general',status:'experimental',validated:false,version:'segment-bounds-v2',externalCoverage:round(100*links.reduce((a,x)=>a+x.coverage*(x.endM-x.startM),0)/dist),interactionVersion:'prototype-0.35-0.25-0.30',segments:segments.map(s=>({startM:s.start,endM:s.end,low:round(s.lo*100),high:round(s.hi*100)}))};
+ const hasMeasurements=segments.some(s=>s.factors.some(([low,high])=>high-low<.999999));
+ return {archiveCoverage:round(100*links.reduce((a,x)=>a+x.archiveM,0)/dist),historicalSegments:historical.size,score:hasMeasurements&&coverage>0?Math.floor(100*(1-hi)):null,upperScore:Math.ceil(100*(1-lo)),coverage,profile,observedProfile:observed,safetyProfile:observed.map(p=>p.value===null?null:round(100-p.value)),accidentSource:heavy?'truck':'general',status:'experimental',validated:false,version:'segment-bounds-v3',externalCoverage:round(100*links.reduce((a,x)=>a+x.coverage*(x.endM-x.startM),0)/dist),interactionVersion:'prototype-0.35-0.25-0.30',segments:segments.map(s=>({startM:s.start,endM:s.end,low:round(s.lo*100),high:round(s.hi*100),...(s.records.length?{history:s.records}:{})}))};
 }

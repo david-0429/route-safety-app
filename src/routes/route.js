@@ -1,3 +1,4 @@
+import {replay,scoringData,historyForAnalysis} from '../services/seoul-replay.js';
 import {roadRiskForRoute} from '../services/roadRisk.js';
 import { loadRoadEnvironment, matchRoadEnvironment } from '../services/roadEnvironment.js';
 import { inventory } from '../services/winter-inventory.js';
@@ -99,6 +100,7 @@ router.get('/route', async (req, res, next) => {
     const directionsMs=Date.now()-started-geocodeMs;
     const routes = demo ? candidates.map((r,i)=>simulateTraffic(r,i,scenario)).sort((a,b)=>a.trafficDurationS-b.trafficDurationS) : candidates;
 
+    const replayData=demo?[]:routes.map(replay);
     const warnings = [];
     // Provider connectivity is not equivalent to route-level coverage.
     const coverage = {
@@ -163,7 +165,7 @@ router.get('/route', async (req, res, next) => {
       r.environment.vehicleClass=vehicleClass;
       r.environment.vehicleWeightBasis="gross_5t_app_convention";
       if(!demo){
-        const indicator=segmentRouteScore(r,vehicleClass,roadJob?.value?.routes?.[i],riskJob?.value?.routes?.[i]);
+        const indicator=segmentRouteScore(r,vehicleClass,roadJob?.value?.routes?.[i],riskJob?.value?.routes?.[i],scoringData(replayData[i]));
         r.safety.score=indicator?.score??null;
         r.safety.level='unknown'; // Not a calibrated safety classification.
         r.safety.indicator=indicator;
@@ -171,9 +173,11 @@ router.get('/route', async (req, res, next) => {
         r.environment.scoreStatus=indicator?'experimental':'unavailable';
         r.environment.profile=indicator?.profile??[null,null,null,null,null];
         r.environment.safetyProfile=indicator?.safetyProfile??[null,null,null,null,null];
-        r.environment.profileVersion='segment-bounds-v2';
+        r.environment.profileVersion='segment-bounds-v3';
         const re=roadJob?.value?.routes?.[i], rr=riskJob?.value?.routes?.[i];
-        r.environment.finalAnalysis={roadStructure:{slope:re?.slope??null,curve:re?.curve??null},roadRisk:rr?{status:rr.status,min:rr.min,max:rr.max,count:rr.count,vehicleCode:rr.vehicleCode}:null,scoreRange:indicator?[indicator.score,indicator.upperScore]:null,observedProfile:indicator?.observedProfile??null,coverage:indicator?.coverage??null,accidentSource:indicator?.accidentSource??null,externalCoverage:indicator?.externalCoverage??null,segmentSummary:indicator?.segments?.length?{count:indicator.segments.length,peakLow:Math.max(...indicator.segments.map(s=>s.low)),peakHigh:Math.max(...indicator.segments.map(s=>s.high)),highRiskDistanceM:indicator.segments.reduce((a,s)=>a+(s.low>=60?s.endM-s.startM:0),0)}:null};
+        r.environment.finalAnalysis={
+          ...historyForAnalysis(replayData[i],indicator),
+          roadStructure:{slope:re?.slope??null,curve:re?.curve??null},roadRisk:rr?{status:rr.status,min:rr.min,max:rr.max,count:rr.count,vehicleCode:rr.vehicleCode}:null,scoreRange:indicator?[indicator.score,indicator.upperScore]:null,observedProfile:indicator?.observedProfile??null,coverage:indicator?.coverage??null,accidentSource:indicator?.accidentSource??null,externalCoverage:indicator?.externalCoverage??null,segmentSummary:indicator?.segments?.length?{count:indicator.segments.length,peakLow:Math.max(...indicator.segments.map(s=>s.low)),peakHigh:Math.max(...indicator.segments.map(s=>s.high)),highRiskDistanceM:indicator.segments.reduce((a,s)=>a+(s.low>=60?s.endM-s.startM:0),0)}:null};
       }
     });
     if(!demo&&forecasts.some(f=>f?.status!=='ok'))warnings.push('일부 경로의 기상청 단기예보를 받지 못했습니다. 해당 값은 미수신으로 표시합니다.');
@@ -182,7 +186,7 @@ router.get('/route', async (req, res, next) => {
     if(!demo)warnings.push('취약구간 근접 판정은 행정자료 양 끝 좌표를 이은 근사 선형이며 실제 도로와 일치하거나 통행 위험을 입증하지 않습니다.');
     const fastestIndex = enrichedRoutes.length ? 0 : null;
     const lowerRiskIndex = demo && enrichedRoutes.length ? enrichedRoutes.reduce((best,r,i)=>r.safety.score>enrichedRoutes[best].safety.score?i:best,0) : null;
-    const result = { trafficFetchedAt,timingMs:{geocode:geocodeMs,directions:directionsMs,forecast:forecastResult.ms,truck:truckResult.ms,history:historyResult.ms,winter:winterResult.ms,total:Date.now()-started}, recommendations:{fastestIndex,lowerRiskIndex}, from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, temporaryRisk:temporary, geometrySource: config.useMock ? "sample" : "kakao", trafficSource: demo ? "sample" : "kakao" };
+    const result = { replay:replayData, trafficFetchedAt,timingMs:{geocode:geocodeMs,directions:directionsMs,forecast:forecastResult.ms,truck:truckResult.ms,history:historyResult.ms,winter:winterResult.ms,total:Date.now()-started}, recommendations:{fastestIndex,lowerRiskIndex}, from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, temporaryRisk:temporary, geometrySource: config.useMock ? "sample" : "kakao", trafficSource: demo ? "sample" : "kakao" };
     {result.aiId=randomUUID();if(aiInputs.size>=256)aiInputs.delete(aiInputs.keys().next().value);aiInputs.set(result.aiId,{routes:enrichedRoutes,expires:Date.now()+Math.max(config.routeCacheTtlMs,600000)});}
     if(demo){if (cache.size >= 256) cache.delete(cache.keys().next().value);
     cache.set(key, { expires: Date.now() + config.routeCacheTtlMs, value: result });}
@@ -197,7 +201,7 @@ router.get('/route', async (req, res, next) => {
       if(analysisJobs.size>=64)analysisJobs.delete(analysisJobs.keys().next().value);
       const promise=Promise.resolve().then(analyze).catch(()=>null);
       analysisJobs.set(analysisId,{promise,expires:Date.now()+600000});
-      return res.set('Cache-Control','no-store').json({analysisId,analysisStatus:'loading',trafficFetchedAt,timingMs:{geocode:geocodeMs,directions:directionsMs,total:Date.now()-started},recommendations:{fastestIndex:0,lowerRiskIndex:null},from:a,to:b,routes:initialRoutes,warnings:['경로 및 교통 조회 완료 · 위험 정보 분석 중'],mock:false,temporaryRisk:false,geometrySource:'kakao',trafficSource:'kakao'});
+      return res.set('Cache-Control','no-store').json({replay:replayData,analysisId,analysisStatus:'loading',trafficFetchedAt,timingMs:{geocode:geocodeMs,directions:directionsMs,total:Date.now()-started},recommendations:{fastestIndex:0,lowerRiskIndex:null},from:a,to:b,routes:initialRoutes,warnings:['경로 및 교통 조회 완료 · 위험 정보 분석 중'],mock:false,temporaryRisk:false,geometrySource:'kakao',trafficSource:'kakao'});
     }
     const result=await analyze();
     res.set('Cache-Control','no-store').json(result);

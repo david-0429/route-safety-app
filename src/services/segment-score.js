@@ -5,6 +5,7 @@ const weights=[.25,.25,.25,.15,.10],round=x=>Math.round(x*10)/10;
 const pair=x=>finite(x)?[clamp(x),clamp(x)]:[0,1];
 const mix=(p,w)=>[0,1].map(k=>p.reduce((s,x,i)=>s+x[k]*w[i],0));
 const complete=g=>g?.status==='ok'&&!g.truncated;
+const completeHistory=g=>complete(g)&&Array.isArray(g.matches);
 function local(items,km,sigma,ok,severity=false){
  let sum=0;
  for(const h of items){if(!finite(h.km)||!finite(h.offM))continue;
@@ -23,8 +24,13 @@ function aggregate(s,key,dist){
 }
 export function segmentRouteScore(r,vehicleClass='heavy',road=null,external=null,archive=null){
  const dist=r.distanceM;if(!r.environment||!finite(dist)||dist<=0||dist>2000000)return null;
- const heavy=vehicleClass!=='light',history=heavy?r.truck:r.accidentHistory?.general;
- const matches=history?.matches||[],hazards=r.hazards||[],structure=road?.hazards||[];
+ const heavy=vehicleClass!=='light',general=r.accidentHistory?.general,truck=r.truck;
+ // When truck lookup is incomplete, use complete general hotspots as a proxy.
+ // Keep any confirmed truck matches as additional evidence (max, not sum).
+ const fallback=heavy&&!completeHistory(truck)&&completeHistory(general);
+ const history=heavy&&!fallback?truck:general;
+ const accidentSource=fallback?'general_fallback':heavy?'truck':'general';
+ const matches=Array.isArray(history?.matches)?history.matches:[],truckMatches=fallback&&Array.isArray(truck?.matches)?truck.matches:[],hazards=r.hazards||[],structure=road?.hazards||[];
  const groups=[structure.filter(h=>h.kind==='slope'||h.kind==='compound'),structure.filter(h=>h.kind==='curve'||h.kind==='compound'),hazards.filter(h=>h.staticInventory&&h.kind==='ice'),hazards.filter(h=>h.staticInventory&&h.kind==='snow')];
  const traffic=[];let offset=0;
  for(const t of r.trafficSegments||[]){if(!finite(t.distanceM)||t.distanceM<=0)continue;traffic.push({...t,start:offset,end:offset+t.distanceM});offset+=t.distanceM;}
@@ -46,7 +52,9 @@ export function segmentRouteScore(r,vehicleClass='heavy',road=null,external=null
  while(ti<traffic.length&&traffic[ti].end<=mid)ti++;
  const t=traffic[ti],tr=pair(t&&t.start<=mid?({free:0,slow:.45,heavy:1})[t.state]:null);
  const seconds=t&&finite(t.durationS)&&t.durationS>=0?t.durationS*length/t.distanceM:finite(duration)&&duration>=0?duration*length/dist:0;
- const a=local(matches,km,.2,complete(history)&&Array.isArray(history.matches),true);
+ const primary=local(matches,km,.2,completeHistory(history),true);
+ const confirmedTruckRisk=fallback?local(truckMatches,km,.2,true,true)[0]:0;
+ const a=fallback?primary.map(v=>Math.max(v,confirmedTruckRisk)):primary;
  const parts=groups.map((items,i)=>local(items,km,i<2?.1:.2,i===0?road?.slope?.status==='ok':i===1?road?.curve?.status==='ok':complete(r.winter)));
  const g=mix(parts,[.3,.3,.25,.15]);
  const wp=points[Math.round(mid/dist*2)],w=weather(wp?.status==='ok'?wp.weather:null);
@@ -65,5 +73,6 @@ export function segmentRouteScore(r,vehicleClass='heavy',road=null,external=null
  const observed=weights.map((_,i)=>{let known=0,sum=0;for(const s of segments){if(i===4){const c=s.link?.coverage??0;known+=s.length*c;sum+=s.length*(s.link?.low??0);}else if(i===1){s.parts.forEach((p,j)=>{if(p[0]===p[1]){const n=s.length*[.3,.3,.25,.15][j];known+=n;sum+=n*p[0];}});}else if(s.factors[i][0]===s.factors[i][1]){known+=s.length;sum+=s.length*s.factors[i][0];}}return {value:known>0?round(100*sum/known):null,coverage:round(100*known/dist)};});
  const coverage=round(100*segments.reduce((a,s)=>a+(1-(s.hi-s.lo))*s.length,0)/dist);
  const hasMeasurements=segments.some(s=>s.factors.some(([low,high])=>high-low<.999999));
- return {archiveCoverage:round(100*links.reduce((a,x)=>a+x.archiveM,0)/dist),historicalSegments:historical.size,score:hasMeasurements&&coverage>0?Math.floor(100*(1-hi)):null,upperScore:Math.ceil(100*(1-lo)),coverage,profile,observedProfile:observed,safetyProfile:observed.map(p=>p.value===null?null:round(100-p.value)),accidentSource:heavy?'truck':'general',status:'experimental',validated:false,version:'segment-bounds-v3',externalCoverage:round(100*links.reduce((a,x)=>a+x.coverage*(x.endM-x.startM),0)/dist),interactionVersion:'prototype-0.35-0.25-0.30',segments:segments.map(s=>({startM:s.start,endM:s.end,low:round(s.lo*100),high:round(s.hi*100),...(s.records.length?{history:s.records}:{})}))};
+ return {archiveCoverage:round(100*links.reduce((a,x)=>a+x.archiveM,0)/dist),historicalSegments:historical.size,score:hasMeasurements&&coverage>0?Math.floor(100*(1-hi)):null,upperScore:Math.ceil(100*(1-lo)),coverage,profile,observedProfile:observed,safetyProfile:observed.map(p=>p.value===null?null:round(100-p.value)),accidentSource,status:'experimental',validated:false,version:'segment-bounds-v3',externalCoverage:round(100*links.reduce((a,x)=>a+x.coverage*(x.endM-x.startM),0)/dist),interactionVersion:'prototype-0.35-0.25-0.30',segments:segments.map(s=>({startM:s.start,endM:s.end,low:round(s.lo*100),high:round(s.hi*100),...(s.records.length?{history:s.records}:{})}))};
 }
+

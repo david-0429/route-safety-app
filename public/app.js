@@ -344,7 +344,7 @@ function renderAnalysis(){
  const routeLabel=i=>"경로 "+String.fromCharCode(65+i);
  const palette=routeColors;
 
- const examples=data.routes.map((x,i)=>({name:String.fromCharCode(65+i),score:x.environment?.score??null,time:fmtTime(x.trafficDurationS??x.durationS),dist:(x.distanceM/1000).toFixed(1),color:palette[i%palette.length],v:x.safety?.indicator?.safetyProfile??(data.mock?x.environment?.profile?.map(v=>Number.isFinite(v)?100-v:null):null)??null,coverage:x.safety?.indicator?.observedProfile?.map(p=>p.coverage)??null,summary:aiLine(i)}));
+ const examples=data.routes.map((x,i)=>({name:String.fromCharCode(65+i),score:x.environment?.score??null,time:fmtTime(x.trafficDurationS??x.durationS),dist:(x.distanceM/1000).toFixed(1),color:palette[i%palette.length],v:x.safety?.indicator?.safetyProfile??(data.mock?x.environment?.profile?.map(v=>Number.isFinite(v)?100-v:null):null)??null,coverage:x.safety?.indicator?.observedProfile?.map(p=>p.coverage)??null,accidentSource:x.safety?.indicator?.accidentSource??null,summary:aiLine(i)}));
  const axes=data.mock?["사고 안전성","기상 양호도","교통 원활도","결빙 안전성","화물차 안전성"]:["사고 안전성","도로 안정성","기상 양호도","교통 원활도","구간 안전성"],icons=data.mock?["accident","weather","all","ice","accident"]:["accident","slope","weather","all","other"];
  {
  
@@ -415,6 +415,14 @@ function renderAnalysis(){
    const note=node("div","",data.analysisStatus==="loading"?"분석 중...":"바깥쪽일수록 높은 점수"+(missing?"  ·  — 미확인":"")+(shown.length>1?"  ·  항목별 점수는 반올림":""));
    note.style.cssText="font-size:12px;text-align:center;color:#536981;margin:9px 0 3px";
    chart.append(note);
+   const fallback=shown.filter(x=>x.accidentSource==="general_fallback");
+   if(fallback.length){
+     const label=fallback.length===shown.length?"사고 안전성":fallback.map(x=>x.name).join("·")+" 경로 사고 안전성";
+     const sourceNote=node("div","visual-note",label+" · 일반 사고 이력 보완");
+     sourceNote.title="화물차 사고다발지역 조회가 완료되지 않아 일반 사고 이력으로 보완하고 확인된 화물차 사고 이력도 반영했습니다.";
+     sourceNote.style.cssText="font-size:12px;text-align:center;color:#536981;margin:3px 0";
+     chart.append(sourceNote);
+   }
  };
  for(const [index,key] of ["all",...examples.map(x=>x.name)].entries()){
    const b=node("button","",key==="all"?"전체":"경로 "+key);
@@ -514,3 +522,4 @@ function renderAnalysis(){
  data.routes.forEach((x,i)=>{const b=node("button","");b.type="button";b.style.cssText="border:1px solid "+(i===sel?"#2879ef":"#dbe3ed")+";background:"+(i===sel?"#edf4ff":"white")+";color:#334155;border-radius:10px;min-height:60px;padding:8px";b.setAttribute("aria-pressed",String(i===sel));const label=node("strong","","경로 "+String.fromCharCode(65+i));label.style.display="block";label.textContent="";label.append(routeBadge(i));b.style.borderColor=i===sel?routeColor(i):"#dbe3ed";b.append(label,node("small","",fmtTime(x.trafficDurationS??x.durationS)+" · "+km(x.distanceM)));b.onclick=()=>{sel=i;draw();renderList();};routePicker.append(b);});risk.insertBefore(routePicker,tabs);{const ai=aiInsightCard(data.ai?.insights?.[sel]||aiLine(sel),false,data.ai?.titles?.[sel]);risk.insertBefore(ai,tabs.nextSibling);all.push(ai);}
 
 }
+

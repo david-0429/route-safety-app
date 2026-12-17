@@ -350,37 +350,96 @@ function renderAnalysis(){
  
  const cards=node("div","visual-grid comparison-cards");cards.style.cssText="grid-template-columns:repeat("+Math.min(3,examples.length)+",minmax(0,1fr));gap:7px";
  for(const x of examples){const c=node("div","visual-tile");c.style.cssText="display:flex;flex-direction:column;align-items:center;text-align:center;gap:7px;padding:12px 4px;border:1px solid #e2e8f0;background:white;min-width:0";const g=node("div","visual-ring");g.style.cssText="width: min(100%,110px);height:auto;aspect-ratio:1;--progress:"+(x.score??0)+"%;--tone:"+safetyColor(x.score);const scoreText=node("strong","",String(x.score??"—"));scoreText.style.color=safetyColor(x.score);g.append(scoreText);const title=node("strong","","경로 "+x.name);title.style.color=x.color;title.textContent="";title.append(routeBadge(examples.indexOf(x)));c.append(title,g,node("strong","visual-value",x.time),node("small","",x.dist+" km"),aiInsightCard(x.summary,true));cards.append(c);}safety.append(cards);
- if(!data.mock&&data.replay?.some(x=>x.ari||x.events.length)){
-   const box=node("section","archive-info");
-   box.append(node("h3","","과거 도로위험지수와 사고·공사·기타 기록"));
-   data.replay.forEach(({ari,events},i)=>{
-     const line=node("div","");
-     line.style.cssText="padding:9px 0;border-bottom:1px solid #e2e8f0;font-size:13px;line-height:1.6";
-     const pct=data.routes[i]?.safety?.indicator?.archiveCoverage;
-     line.append(routeBadge(i),node("strong","",ari?" 2025년 지수 "+riskRange(ari):" 지수 미확보"));
-     if(ari&&Number.isFinite(pct))line.append(node("span",""," · 경로 "+pct+"% 보완"));
-     line.append(node("div","visual-note",events.length?events.map(e=>e.when.slice(0,4)+"년 "+({work:"공사 계획",accident:"사고",other:"기타 통제 해제"})[e.kind]).join(" · "):"일치하는 과거 기록 미확인"));
-     box.append(line);
-   });
-   box.append(node("p","visual-note","지수는 경로 주변의 과거 값입니다. 올림픽대로 일부 구간의 과거 사고·공사 계획·해제된 통제를 지표에 소폭 반영합니다. 현재 통제 여부는 미확인입니다."));
-   safety.append(box);
- }
  safety.append(node("p","visual-note",data.mock?"예시 점수":data.routes.some(x=>x.safety?.indicator)?"100점 만점 · 안전지표 하한 · 사고 확률 아님" :data.analysisStatus==="loading"?"안전지표 계산 중…":"일부 데이터 미수신 · 점수 보류"),node("h3","","경로별 안전도"));
- const ns="http://www.w3.org/2000/svg",tabs=node("div","visual-grid"),chart=node("div","");
- tabs.style.cssText="grid-template-columns:repeat("+Math.min(4,examples.length+1)+",minmax(0,1fr));gap:6px";chart.style.cssText="max-width:440px;margin:10px auto";
- const drawRadar=key=>{chart.replaceChildren();const svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 360 270");svg.setAttribute("width","100%");svg.setAttribute("role","img");svg.setAttribute("aria-label","경로별 안전도 비교");
- const point=(i,v)=>[180+Math.sin(i*2*Math.PI/5)*84*v,125-Math.cos(i*2*Math.PI/5)*84*v];const shape=(tag,attrs)=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);svg.append(e);return e;};
- for(const v of [.25,.5,.75,1])shape("polygon",{points:Array.from({length:5},(_,i)=>point(i,v).join(",")).join(" "),fill:"none",stroke:"#aab3bf","stroke-opacity":".65"});
- axes.forEach((label,i)=>{const p=point(i,1.27),q=point(i,1);shape("line",{x1:180,y1:125,x2:q[0],y2:q[1],stroke:"#cbd5e1"});const t=shape("text",{x:p[0],y:p[1]-5,"text-anchor":"middle","font-size":"13","font-weight":"700",fill:"#334155"});const words=label.split(" ");words.forEach((word,j)=>{const span=document.createElementNS(ns,"tspan");span.setAttribute("x",p[0]);span.setAttribute("dy",j?"15":"0");span.textContent=word;t.append(span);});});
- const scale=v=>Math.max(0,Math.min(100,v))/100;
- for(const x of examples.filter(x=>x.v&&(key==="all"||key===x.name))){
- const known=x.v.map((v,i)=>Number.isFinite(v)?point(i,scale(v)):null);
- if(known.every(Boolean))shape("polygon",{points:known.map(p=>p.join(",")).join(" "),fill:x.color,"fill-opacity":".12",stroke:x.color,"stroke-width":"2.5"});
- else {const available=known.filter(Boolean);if(available.length>=3)shape("polygon",{points:available.map(p=>p.join(",")).join(" "),fill:"none",stroke:x.color,"stroke-width":1.8});else if(available.length===2)shape("line",{x1:available[0][0],y1:available[0][1],x2:available[1][0],y2:available[1][1],stroke:x.color,"stroke-width":2});}
- known.forEach((p,i)=>{if(!p)return;shape("circle",{cx:p[0],cy:p[1],r:4,fill:x.color,stroke:"white","stroke-width":1});const t=shape("text",{x:p[0]+6,y:p[1]-6,"font-size":9,fill:x.color});t.textContent=key==="all"?"":x.v[i].toFixed(1);});
- }chart.append(svg);};
- for(const key of ["all",...examples.map(x=>x.name)]){const b=node("button","",key==="all"?"전체":"경로 "+key);b.type="button";b.style.cssText="min-height:44px;border:0;border-radius:9px;font-weight:700";b.onclick=()=>{for(const x of tabs.children){const on=x===b;x.setAttribute("aria-pressed",String(on));x.style.background=on?"#2879ef":"#eef3f9";x.style.color=on?"white":"#334155";}drawRadar(key);};tabs.append(b);}
- safety.append(tabs,chart);tabs.firstChild.click();const legend=node("div","");legend.style.cssText="display:flex;justify-content:center;gap:18px";for(const x of examples){const l=node("strong","","● 경로 "+x.name);l.style.color=x.color;legend.append(l);}safety.append(legend,node("p","visual-note",data.mock?"예시 지표":"안전도 비교 · 넓을수록 안전"));
+ const ns="http://www.w3.org/2000/svg";
+ const frame=node("section","route-radar"),tabs=node("div",""),chart=node("div","");
+ frame.style.cssText="max-width:470px;margin:10px auto 16px;padding:9px;border:1px solid #dde6f0;border-radius:19px;background:linear-gradient(165deg,#fff,#f6f9ff);box-shadow:0 4px 16px #203d6808";
+ tabs.style.cssText="display:flex;gap:4px;background:#edf2f9;padding:4px;border-radius:13px";
+ tabs.setAttribute("aria-label","비교할 경로");
+ const drawRadar=key=>{
+   chart.replaceChildren();
+   const shown=examples.filter(x=>key==="all"||key===x.name);
+   const svg=document.createElementNS(ns,"svg");
+   svg.setAttribute("viewBox","0 0 360 282");
+   svg.style.cssText="display:block;width:100%;font-family:inherit;font-variant-numeric:tabular-nums";
+   svg.setAttribute("role","img");
+   svg.setAttribute("aria-label","경로별 안전도 비교. "+shown.map(x=>x.name+" "+axes.map((label,i)=>label+" "+(x.v?.[i]??"미확인")).join(", ")).join(". "));
+   const shape=(tag,attrs,text)=>{
+     const e=document.createElementNS(ns,tag);
+     for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);
+     if(text!==undefined)e.textContent=text;
+     svg.append(e);return e;
+   };
+   const point=(i,v)=>[180+Math.sin(i*2*Math.PI/5)*v,146-Math.cos(i*2*Math.PI/5)*v];
+   const polygon=(points,attrs)=>shape("polygon",{points:points.map(p=>p.join(",")).join(" "),"stroke-linejoin":"round",...attrs});
+   const line=(a,b,attrs)=>shape("line",{x1:a[0],y1:a[1],x2:b[0],y2:b[1],...attrs});
+   for(let v=100;v>0;v-=20){
+     polygon(axes.map((_,i)=>point(i,v)),{fill:v%40?"#edf3fb":"#f8fbff",stroke:v===100?"#bbcce1":"#d5e1ef"});
+   }
+   axes.forEach((_,i)=>line([180,146],point(i,100),{stroke:"#c5d4e6","stroke-dasharray":"3 3"}));
+   const dots=[];
+   for(const x of shown){
+     const pts=axes.map((_,i)=>Number.isFinite(x.v?.[i])?point(i,Math.min(100,Math.max(0,x.v[i]))):null);
+     const idx=examples.indexOf(x);
+     const stroke={stroke:x.color,"stroke-width":shown.length>1?2.6:3,"stroke-linecap":"round","stroke-dasharray":shown.length===1?"none":["none","7 4","2 4"][idx]||"none"};
+     if(pts.every(Boolean))polygon(pts,{fill:x.color,"fill-opacity":shown.length>1?.09:.17,...stroke});
+     else pts.forEach((p,i)=>{const q=pts[(i+1)%5];if(p&&q)line(p,q,stroke);});
+     pts.forEach(p=>{if(p)dots.push({cx:p[0],cy:p[1],r:4,fill:x.color,stroke:"#fff","stroke-width":1.6});});
+   }
+   dots.forEach(d=>shape("circle",d));
+   const positions=[[180,16],[318,104],[257,249],[103,249],[42,104]];
+   const ink=["#155db9","#6940ab","#955508"];
+   let missing=false;
+   axes.forEach((label,i)=>{
+     const [x,y]=positions[i];
+     const attr={"text-anchor":"middle","font-weight":700};
+     shape("text",{...attr,x,y,fill:"#243951","font-size":14},label);
+     shown.forEach((r,j)=>{
+       const value=r.v?.[i],single=shown.length===1;
+       if(!Number.isFinite(value))missing=true;
+       shape("text",{...attr,x:x+(j-(shown.length-1)/2)*27,y:y+19,fill:ink[examples.indexOf(r)]||r.color,"font-size":single?16:13},
+         Number.isFinite(value)?(single?value.toFixed(1):Math.round(value)):"—");
+     });
+   });
+   chart.append(svg);
+   const spans=axes.map((label,i)=>{
+     const vals=shown.map(x=>x.v?.[i]).filter(Number.isFinite);
+     return {label,diff:vals.length>=2?Math.max(...vals)-Math.min(...vals):0};
+   }).sort((a,b)=>b.diff-a.diff);
+   if(spans[0].diff>=0.1){
+     const best=spans[0];
+     const tag=node("div","","가장 큰 차이  ·  "+best.label+"  "+best.diff.toFixed(1)+"점");
+     tag.style.cssText="padding:9px 4px;text-align:center;background:#e6efff;color:#174c9f;font-size:13px;font-weight:700;border-radius:11px";
+     chart.append(tag);
+   }
+   const note=node("div","",data.analysisStatus==="loading"?"분석 중...":"바깥쪽일수록 높은 점수"+(missing?"  ·  — 미확인":"")+(shown.length>1?"  ·  항목별 점수는 반올림":""));
+   note.style.cssText="font-size:12px;text-align:center;color:#536981;margin:9px 0 3px";
+   chart.append(note);
+ };
+ for(const [index,key] of ["all",...examples.map(x=>x.name)].entries()){
+   const b=node("button","",key==="all"?"전체":"경로 "+key);
+   b.type="button";
+   b.style.cssText="display:flex;justify-content:center;align-items:center;gap:4px;flex:1;min-width:0;min-height:41px;border:0;border-radius:10px;padding:0;font-size:13px;font-weight:700;white-space:nowrap";
+   if(index){
+     const dot=node("span","");
+     dot.style.cssText="width:8px;height:8px;border-radius:50%;background:"+examples[index-1].color;
+     b.prepend(dot);
+   }
+   b.onclick=()=>{
+     for(const x of tabs.children){
+       const on=x===b;
+       x.setAttribute("aria-pressed",String(on));
+       x.style.background=on?"white":"transparent";
+       x.style.boxShadow=on?"0 2px 6px #1a3d691c":"none";
+       x.style.color=on?"#142e51":"#48607a";
+     }
+     data.radarKey=key;
+     drawRadar(key);
+   };
+   tabs.append(b);
+ }
+ frame.append(tabs,chart);safety.append(frame);
+ tabs.children[examples.findIndex(x=>x.name===data.radarKey)+1].click();
  safety.append(node("h3","","경로별 구간 위험도"),node("p","visual-note","100m 단위 · 확인된 위험도 하한"));
  const keyRow=node("div","segment-risk-key");for(const [label,color] of [["낮음","#16a34a"],["주의","#d97706"],["높음","#dc2626"]]){const k=node("span","",label);k.style.color=color;keyRow.append(k);}safety.append(keyRow);
  for(const [i,r] of data.routes.entries()){

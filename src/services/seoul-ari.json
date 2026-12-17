@@ -1,1 +1,14 @@
-{"year":2025,"source":"https://www.data.go.kr/data/15162408/fileData.do","links":[]}
+{
+  "year": 2025,
+  "source": "https://www.data.go.kr/data/15162408/fileData.do",
+  "count": 86561,
+  "field": "도로위험도 지수 변환 값",
+  "projection": "EPSG:5179 (inferred) to WGS84",
+  "startBounds": [
+    926000,
+    1938000,
+    969000,
+    1960000
+  ],
+  "format": "seoul-ari.json.gz: [value, lonE6, latE6, deltaLonE6, deltaLatE6, ...]"
+}

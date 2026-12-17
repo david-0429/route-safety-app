@@ -182,7 +182,16 @@ async function loadRoadRiskInfo(j){
  }}catch{}
  if(data===j){j.roadRisk={status:'unavailable'};refreshRoadEnvironmentTiles();}
 }
-function roadRiskTile(tile){const el=tile('도로위험지수','분석 중...','#b45309','other');el.querySelector('.visual-value').dataset.roadRisk='1';return el;}
+function savedRisk(){
+ const a=data?.replay?.[sel]?.ari;
+ const api=data?.roadRisk?.routes?.[sel]??data?.routes?.[sel]?.environment?.finalAnalysis?.roadRisk;
+ return Number.isFinite(api?.min)&&Number.isFinite(api?.max)?null:a;
+}
+function riskRange(a){return a.min===a.max?String(a.min):a.min+" ~ "+a.max;}
+function roadRiskTile(tile){
+ const a=savedRisk();
+ if(a)return tile("도로위험지수 · "+a.year,riskRange(a),"#b45309","other");
+ const el=tile('도로위험지수','분석 중...','#b45309','other');el.querySelector('.visual-value').dataset.roadRisk='1';return el;}
 async function loadRoadEnvironmentInfo(j){
  const deadline=Date.now()+120000;
  try{
@@ -302,7 +311,7 @@ function renderCategories(){const route=data?.routes?.[sel];$("categoryEmpty").h
 const re=data.roadEnvironment?.routes?.[sel]??e?.finalAnalysis?.roadStructure,rr=data.roadRisk?.routes?.[sel]??e?.finalAnalysis?.roadRisk;
 const heavy=e?.vehicleClass==="heavy",history=heavy?route.truck:route.accidentHistory?.general;
 const winter=route.winter?.counts,weather=e?.weather,traffic=e?.traffic;
-const values=[["safety","종합 안전지표",Number.isFinite(score)?(data.mock?"예시 ":"")+score+"점":loading?"계산 중…":"산정 보류"],["traffic","교통 반영 시간",fmtTime(route.trafficDurationS??route.durationS)],["risk",heavy?"화물차 사고 이력":"일반 사고 이력",data.mock?String(e?.road?.history?.[heavy?"truck":"general"]??0)+"곳 (예시)":count(history)],["risk","결빙 · 적설 취약구간",Number.isFinite(winter?.ice)&&Number.isFinite(winter?.snow)?winter.ice+" · "+winter.snow+"곳":pending],["risk","급경사 · 급커브",count(re?.slope)===pending&&count(re?.curve)===pending?pending:count(re?.slope)+" · "+count(re?.curve)],["risk","기온 · 강수 확률",Number.isFinite(weather?.temperatureC)&&Number.isFinite(weather?.precipitationProbability)?weather.temperatureC+"°C · "+weather.precipitationProbability+"%":pending],["risk","도로위험지수",Number.isFinite(rr?.min)&&Number.isFinite(rr?.max)?(rr.status==="partial"?"일부 ":"")+rr.min+" ~ "+rr.max:rr?.status==="not_configured"?"API 설정 필요":rr?.status==="ok"?"반환 구간 없음":pending]];for(const [key,label,value] of values){const b=document.createElement("button");b.type="button";const a=document.createElement("span"),v=document.createElement("strong");a.textContent=label;v.textContent=value;b.append(a,v);b.onclick=()=>showCategory(key);q.append(b);}}
+const values=[["safety","종합 안전지표",Number.isFinite(score)?(data.mock?"예시 ":"")+score+"점":loading?"계산 중…":"산정 보류"],["traffic","교통 반영 시간",fmtTime(route.trafficDurationS??route.durationS)],["risk",heavy?"화물차 사고 이력":"일반 사고 이력",data.mock?String(e?.road?.history?.[heavy?"truck":"general"]??0)+"곳 (예시)":count(history)],["risk","결빙 · 적설 취약구간",Number.isFinite(winter?.ice)&&Number.isFinite(winter?.snow)?winter.ice+" · "+winter.snow+"곳":pending],["risk","급경사 · 급커브",count(re?.slope)===pending&&count(re?.curve)===pending?pending:count(re?.slope)+" · "+count(re?.curve)],["risk","기온 · 강수 확률",Number.isFinite(weather?.temperatureC)&&Number.isFinite(weather?.precipitationProbability)?weather.temperatureC+"°C · "+weather.precipitationProbability+"%":pending],["risk",savedRisk()?"도로위험지수 · "+savedRisk().year:"도로위험지수",savedRisk()?riskRange(savedRisk()):Number.isFinite(rr?.min)&&Number.isFinite(rr?.max)?(rr.status==="partial"?"일부 ":"")+rr.min+" ~ "+rr.max:rr?.status==="not_configured"?"API 설정 필요":rr?.status==="ok"?"반환 구간 없음":pending]];for(const [key,label,value] of values){const b=document.createElement("button");b.type="button";const a=document.createElement("span"),v=document.createElement("strong");a.textContent=label;v.textContent=value;b.append(a,v);b.onclick=()=>showCategory(key);q.append(b);}}
 document.querySelector("#bottomNav").style.gridTemplateColumns="repeat(4,minmax(0,1fr))";const compareButton=document.querySelector("#bottomNav [data-category=safety]");compareButton.querySelector("span").textContent="경로 비교";document.querySelector("#bottomNav").append(compareButton);document.querySelectorAll("#bottomNav button").forEach(b=>b.onclick=()=>showCategory(b.dataset.category));$("categoryBack").onclick=()=>showCategory("map");showCategory("map");
 
 
@@ -383,10 +392,10 @@ function renderAnalysis(){
  const ari=data.replay?.[sel]?.ari;
  if(ari){
    detail.append(node("h3","","과거 교통사고 도로위험도지수"),
-     node("strong","",ari.min===ari.max?String(ari.min):ari.min+" ~ "+ari.max),
-     node("p","visual-note","한국도로교통공단 "+ari.year+"년 ARI · 경로 25m 이내 근접 링크 "+ari.count+"개 · 실제 도로 일치 미확인 · 실시간 점수와 별개"));
+     node("strong","",riskRange(ari)),
+     node("p","visual-note","한국도로교통공단 "+ari.year+"년 변환 지수 · 경로 약 25m 이내 도로 구간 "+ari.count+"개 · 평행 도로와 반대편 차로가 포함될 수 있습니다. 현재 안전점수에는 반영하지 않습니다."));
  }
- const hist=r.accidentHistory;const label=(x,fallback)=>data.mock?fallback+"개 (예시)":x?.status==="ok"?x.count+"곳 · "+String(x.period??x.year).replace(/20(\d{2})/g,"$1")+"년":x?.status==="partial"?"일부 조회 · "+x.displayCount+"곳 이상":"미수신";detail.append(node("h3","","사고 이력"));grid(detail,[tile("일반 사고다발지역",label(hist?.general,road?.history?.general??0),"#e34d59","accident"),tile("화물차 사고다발지역",data.mock?String(road?.history?.truck??0)+"개 (예시)":r.truck?.status==="not_configured"?"API 설정 필요":label(r.truck,0),"#e34d59","accident"),tile("결빙 사고다발지역",label(hist?.freezing,road?.history?.ice??0),"#149bc2","ice")]);if(!data.mock){detail.append(node("h3","","도로 구조 및 위험지수"));const tiles=[['slope','급경사 구간'],['curve','급커브 구간']].map(([kind,name])=>{const el=tile(name,'분석 중',kinds[kind][1],kind);el.querySelector('.visual-value').dataset.roadEnvironmentKind=kind;return el;});tiles.push(roadRiskTile(tile));grid(detail,tiles);detail.append(node('p','visual-note','도로위험지수: 조회된 구간의 원본 지수 최솟값~최댓값입니다. 사고 확률이나 안전도 점수는 아닙니다.'));refreshRoadEnvironmentTiles();detail.append(node("p","visual-note","경찰청 과거 등록 도로환경 · 경로 50m 이내 근접 후보를 그룹화한 수치이며 실제 도로 일치 및 현재 위험 여부는 미확인입니다."));}if(!data.mock)detail.append(node("p","visual-note","과거 사고다발지역의 대표 좌표와 경로 200m 이내 근사 매칭 · 전체 사고 건수나 현재 발생한 사고가 아닙니다. 일부 지역은 상위 지점만 제공됩니다."));}
+ const hist=r.accidentHistory;const label=(x,fallback)=>data.mock?fallback+"개 (예시)":x?.status==="ok"?x.count+"곳 · "+String(x.period??x.year).replace(/20(\d{2})/g,"$1")+"년":x?.status==="partial"?"일부 조회 · "+x.displayCount+"곳 이상":"미수신";detail.append(node("h3","","사고 이력"));grid(detail,[tile("일반 사고다발지역",label(hist?.general,road?.history?.general??0),"#e34d59","accident"),tile("화물차 사고다발지역",data.mock?String(road?.history?.truck??0)+"개 (예시)":r.truck?.status==="not_configured"?"API 설정 필요":label(r.truck,0),"#e34d59","accident"),tile("결빙 사고다발지역",label(hist?.freezing,road?.history?.ice??0),"#149bc2","ice")]);if(!data.mock){detail.append(node("h3","","도로 구조 및 위험지수"));const tiles=[['slope','급경사 구간'],['curve','급커브 구간']].map(([kind,name])=>{const el=tile(name,'분석 중',kinds[kind][1],kind);el.querySelector('.visual-value').dataset.roadEnvironmentKind=kind;return el;});if(!savedRisk())tiles.push(roadRiskTile(tile));grid(detail,tiles);detail.append(node('p','visual-note','표시 범위는 해당 자료의 구간별 최솟값~최댓값입니다. 사고 확률이나 안전도 점수는 아닙니다.'));refreshRoadEnvironmentTiles();detail.append(node("p","visual-note","경찰청 과거 등록 도로환경 · 경로 50m 이내 근접 후보를 그룹화한 수치이며 실제 도로 일치 및 현재 위험 여부는 미확인입니다."));}if(!data.mock)detail.append(node("p","visual-note","과거 사고다발지역의 대표 좌표와 경로 200m 이내 근사 매칭 · 전체 사고 건수나 현재 발생한 사고가 아닙니다. 일부 지역은 상위 지점만 제공됩니다."));}
  if(key==="weather"){
  const observed=env.sources?.weather==="kma_forecast";
  const hue=observed?"#149bc2":"#929ba8";

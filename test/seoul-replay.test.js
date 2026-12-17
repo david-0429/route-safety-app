@@ -16,3 +16,16 @@ test('only show matching archived sections and directions',()=>{
   assert.deepEqual(check([126.96,126.97]),[]);
   assert.deepEqual(check([127.04,127.05]),['accident']);
 });
+
+test('2025 extract matches original road geometry, including zero and no coverage',()=>{
+  const airport=[[126.803147,37.559462],[126.804044,37.558740]];
+  const stadium=[[127.073426,37.513175],[127.073503,37.513418],[127.073629,37.513637],[127.073945,37.513961]];
+  assert.deepEqual(replay({path:airport}).ari,{year:2025,count:2,min:0.3488,max:4.056});
+  assert.deepEqual(replay({path:stadium}).ari,{year:2025,count:1,min:0,max:0});
+  assert.equal(replay({path:[[129.05,35.15],[129.051,35.15]]}).ari,null);
+  assert.equal(replay({path:[]}).ari,null);
+});
+test('adjacent tile visits never duplicate links',()=>{
+  const path=[[126.969096,37.554622],[126.969094,37.554969]];
+  assert.deepEqual(replay({path:[...path,...path]}).ari,{year:2025,count:2,min:0.1766,max:0.2266});
+});

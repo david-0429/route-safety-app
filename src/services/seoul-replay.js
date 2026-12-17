@@ -1,3 +1,4 @@
+import {gunzipSync} from 'node:zlib';
 import {readFileSync} from 'node:fs';
 
 // Approximate longitude windows along the named road, not incident coordinates.
@@ -16,21 +17,73 @@ const records = [
    url:'https://www.etoday.co.kr/news/view/2522065'}
 ];
 
+// WGS84 microdegrees, first vertex absolute and subsequent pairs delta encoded.
+// Local metric approximation for the Seoul extract only.
 const archive = JSON.parse(readFileSync(new URL('./seoul-ari.json',import.meta.url),'utf8'));
-const point = p => Array.isArray(p) && p.length===2 && p.every(Number.isFinite)
-  && p[0]>126.7 && p[0]<127.3 && p[1]>37.4 && p[1]<37.75;
-const links = archive.links.filter(l=>Number.isFinite(l.value) && l.value>=0 &&
-  Array.isArray(l.path) && l.path.length>=2 && l.path.every(point));
+const cells = new Map();
+const key=(x,y)=>x*1000000+y;
+const size=100, radius=25;
+for (const link of JSON.parse(gunzipSync(readFileSync(new URL('./seoul-ari.json.gz',import.meta.url))))) {
+  let x=0,y=0;
+  for(let i=1;i<link.length;i+=2){
+    x+=link[i]; y+=link[i+1];
+    link[i]=(x-127000000)*0.0884;
+    link[i+1]=(y-37500000)*0.111;
+  }
+  const k=key(Math.floor(link[1]/size),Math.floor(link[2]/size));
+  if(!cells.has(k))cells.set(k,[]);
+  cells.get(k).push(link);
+}
 
-function near([x,y],path) {
-  return path.some(([lon,lat],i)=>{
-    if(!i) return false;
-    const [a,b]=path[i-1];
-    const dx=(lon-a)*88000, dy=(lat-b)*111000;
-    const px=(x-a)*88000, py=(y-b)*111000;
-    const t=Math.min(1,Math.max(0,(px*dx+py*dy)/(dx*dx+dy*dy||1)));
-    return Math.hypot(px-t*dx,py-t*dy)<=25;
-  });
+function match(path){
+  if(!path || path.length<2)return null;
+  const route=new Map();
+  for(let i=1;i<path.length;i++){
+    const x=(path[i-1][0]-127)*88400,y=(path[i-1][1]-37.5)*111000;
+    const dx=(path[i][0]-path[i-1][0])*88400,dy=(path[i][1]-path[i-1][1])*111000;
+    const steps=Math.ceil(Math.hypot(dx,dy)/50);
+    if(!Number.isFinite(steps)||steps<1||steps>20000)continue;
+    const seg={x,y,dx,dy,length2:dx*dx+dy*dy};
+    // Sample at most 50m apart and include a 25m margin for sampling error.
+    for(let n=0;n<=steps;n++){
+      const a=x+dx*n/steps,b=y+dy*n/steps;
+      for(let u=Math.floor((a-50)/size);u<=Math.floor((a+50)/size);u++){
+        for(let v=Math.floor((b-50)/size);v<=Math.floor((b+50)/size);v++){
+          const k=key(u,v);
+          if(!route.has(k))route.set(k,new Set());
+          route.get(k).add(seg);
+        }
+      }
+    }
+  }
+  function near(x,y){
+    const segments=route.get(key(Math.floor(x/size),Math.floor(y/size)));
+    if(!segments)return false;
+    for(const s of segments){
+      const a=x-s.x,b=y-s.y;
+      const t=Math.max(0,Math.min(1,(a*s.dx+b*s.dy)/s.length2));
+      if((a-t*s.dx)**2+(b-t*s.dy)**2<=radius**2)return true;
+    }
+    return false;
+  }
+  function follows(link){
+    if(!near(link[1],link[2]))return false;
+    for(let i=3;i<link.length;i+=2){
+      const x=link[i-2],y=link[i-1],dx=link[i]-x,dy=link[i+1]-y;
+      const steps=Math.ceil(Math.hypot(dx,dy)/20);
+      for(let j=1;j<=steps;j++)if(!near(x+dx*j/steps,y+dy*j/steps))return false;
+    }
+    return true;
+  }
+  let count=0,min=Infinity,max=-Infinity;
+  for(const k of route.keys()){
+    for(const link of cells.get(k)||[]){
+      if(!follows(link))continue;
+      count++;
+      min=Math.min(min,link[0]);max=Math.max(max,link[0]);
+    }
+  }
+  return count ? {year:archive.year,count,min,max} : null;
 }
 
 export function replay(route) {
@@ -41,8 +94,5 @@ export function replay(route) {
     return (e.eastbound ? x>prev : x!==prev) &&
       Math.max(x,prev)>e.west && Math.min(x,prev)<e.east;
   }))).map(({west,east,eastbound,...info})=>info);
-  const values=links.filter(l=>l.path.every(p=>near(p,route.path))).map(l=>l.value);
-  const ari=values.length ? {year:archive.year,count:values.length,
-    min:Math.min(...values),max:Math.max(...values)} : null;
-  return {events,ari};
+  return {events,ari:match(route.path)};
 }

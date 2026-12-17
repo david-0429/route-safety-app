@@ -1,3 +1,4 @@
+import {replay} from '../services/seoul-replay.js';
 import {roadRiskForRoute} from '../services/roadRisk.js';
 import { loadRoadEnvironment, matchRoadEnvironment } from '../services/roadEnvironment.js';
 import { inventory } from '../services/winter-inventory.js';
@@ -182,7 +183,7 @@ router.get('/route', async (req, res, next) => {
     if(!demo)warnings.push('취약구간 근접 판정은 행정자료 양 끝 좌표를 이은 근사 선형이며 실제 도로와 일치하거나 통행 위험을 입증하지 않습니다.');
     const fastestIndex = enrichedRoutes.length ? 0 : null;
     const lowerRiskIndex = demo && enrichedRoutes.length ? enrichedRoutes.reduce((best,r,i)=>r.safety.score>enrichedRoutes[best].safety.score?i:best,0) : null;
-    const result = { trafficFetchedAt,timingMs:{geocode:geocodeMs,directions:directionsMs,forecast:forecastResult.ms,truck:truckResult.ms,history:historyResult.ms,winter:winterResult.ms,total:Date.now()-started}, recommendations:{fastestIndex,lowerRiskIndex}, from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, temporaryRisk:temporary, geometrySource: config.useMock ? "sample" : "kakao", trafficSource: demo ? "sample" : "kakao" };
+    const result = { replay:demo?[]:routes.map(replay), trafficFetchedAt,timingMs:{geocode:geocodeMs,directions:directionsMs,forecast:forecastResult.ms,truck:truckResult.ms,history:historyResult.ms,winter:winterResult.ms,total:Date.now()-started}, recommendations:{fastestIndex,lowerRiskIndex}, from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, temporaryRisk:temporary, geometrySource: config.useMock ? "sample" : "kakao", trafficSource: demo ? "sample" : "kakao" };
     {result.aiId=randomUUID();if(aiInputs.size>=256)aiInputs.delete(aiInputs.keys().next().value);aiInputs.set(result.aiId,{routes:enrichedRoutes,expires:Date.now()+Math.max(config.routeCacheTtlMs,600000)});}
     if(demo){if (cache.size >= 256) cache.delete(cache.keys().next().value);
     cache.set(key, { expires: Date.now() + config.routeCacheTtlMs, value: result });}

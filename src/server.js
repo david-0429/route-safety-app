@@ -242,6 +242,9 @@ async function probeRiskArea(key) {
     if ([401,403].includes(response.status) || ['20','30','31','32','33'].includes(code) ||
         /SERVICE_(?:KEY|ACCESS)_DENIED|SERVICE_KEY_IS_NOT_REGISTERED|unauthorized|forbidden/i.test(raw)) {
       result.status = 'auth_error';
+      result.reason = /SERVICE_ACCESS_DENIED|SERVICE_KEY_IS_NOT_REGISTERED_FOR_SERVICE|활용신청/i.test(raw) ? 'service_permission'
+        : /SERVICE_KEY_IS_NOT_REGISTERED/i.test(raw) ? 'key_not_registered'
+        : /UNREGISTERED_IP/i.test(raw) ? 'ip_not_registered' : 'unspecified';
     } else if (response.status === 429 || code === '22') {
       result.status = 'rate_limited';
     } else if (!response.ok) {
@@ -263,8 +266,12 @@ async function probeRiskArea(key) {
       const x = Number(first?.cntpnt_utmk_x_crd), y = Number(first?.cntpnt_utmk_y_crd);
       result.hasCenter = x > 900000 && x < 1050000 && y > 1850000 && y < 2020000;
       result.hasPolygon = /^\s*(MULTI)?POLYGON\s*\(\s*\(.*\)\s*\)\s*$/is.test(first?.geom_wkt ?? '');
+      result.hasAreaId = first?.acc_risk_area_id != null && String(first.acc_risk_area_id).trim() !== '';
+      result.hasCauses = Boolean(first?.cause_anals_ty_nm?.length);
+      result.polygonPairs = result.hasPolygon
+        ? (first.geom_wkt.match(/-?\d+(?:\.\d+)?\s+-?\d+(?:\.\d+)?/g) || []).length : 0;
       result.status = rows.length === 0 && result.totalCount === 0 ? 'no_data'
-        : rows.length === 1 && result.accidents !== null && result.hasCenter && result.hasPolygon ? 'ok' : 'partial';
+        : rows.length === 1 && result.accidents !== null && result.hasCenter && result.hasPolygon && result.polygonPairs >= 4 ? 'ok' : 'partial';
     }
   } catch (error) {
     result.status = error?.name === 'TimeoutError' ? 'timeout' : 'request_failed';

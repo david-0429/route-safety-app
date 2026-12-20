@@ -217,6 +217,70 @@ app.get('/api/road-environment-audit',async (_req,res)=>{
  res.json(await roadAuditPending);
 });
 
+// Fixed sample only. Share one attempt per process, including failures, to conserve quota.
+let riskAreaAttempt;
+async function probeRiskArea(key) {
+  const start = Date.now();
+  const url = new URL('https://apis.data.go.kr/B552061/accidentRiskArea/getRestAccidentRiskArea');
+  url.search = new URLSearchParams({
+    ServiceKey: key, searchYearCd: '2025', siDo: '11', guGun: '680',
+    type: 'json', numOfRows: '1', pageNo: '1'
+  });
+  const result = { year: 2025, district: '11680', checkedAt: new Date(start).toISOString() };
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(15000), redirect: 'error' });
+    result.httpStatus = response.status;
+    const raw = await response.text();
+    let data;
+    try { data = JSON.parse(raw); } catch { /* Gateway errors can be XML or plain text. */ }
+    const root = data?.response ?? data;
+    const body = root?.body ?? root;
+    const code = String(root?.header?.resultCode ?? root?.resultCode ??
+      raw.match(/<(?:returnReasonCode|resultCode)>\s*(\d+)\s*</i)?.[1] ?? '').trim();
+    result.apiCode = /^\d{1,5}$/.test(code) ? code : null;
+    // Only return known status values and numeric summaries, never the URL or raw response.
+    if ([401,403].includes(response.status) || ['20','30','31','32','33'].includes(code) ||
+        /SERVICE_(?:KEY|ACCESS)_DENIED|SERVICE_KEY_IS_NOT_REGISTERED|unauthorized|forbidden/i.test(raw)) {
+      result.status = 'auth_error';
+    } else if (response.status === 429 || code === '22') {
+      result.status = 'rate_limited';
+    } else if (!response.ok) {
+      result.status = 'http_error';
+    } else if (code === '03') {
+      result.status = 'no_data';
+    } else if (!data || code !== '00') {
+      result.status = data || result.apiCode ? 'api_error' : 'unexpected_response';
+    } else {
+      const count = n => /^\d{1,9}$/.test(String(n)) ? Number(n) : null;
+      const items = body?.items?.item ?? body?.items;
+      const rows = Array.isArray(items) ? items : items?.tot_acc_cnt != null ? [items] : [];
+      const first = rows[0];
+      result.totalCount = count(body?.totalCount);
+      result.itemCount = rows.length;
+      result.accidents = count(first?.tot_acc_cnt);
+      result.deaths = count(first?.tot_dth_dnv_cnt);
+      result.seriousInjuries = count(first?.tot_se_dnv_cnt);
+      const x = Number(first?.cntpnt_utmk_x_crd), y = Number(first?.cntpnt_utmk_y_crd);
+      result.hasCenter = x > 900000 && x < 1050000 && y > 1850000 && y < 2020000;
+      result.hasPolygon = /^\s*(MULTI)?POLYGON\s*\(\s*\(.*\)\s*\)\s*$/is.test(first?.geom_wkt ?? '');
+      result.status = rows.length === 0 && result.totalCount === 0 ? 'no_data'
+        : rows.length === 1 && result.accidents !== null && result.hasCenter && result.hasPolygon ? 'ok' : 'partial';
+    }
+  } catch (error) {
+    result.status = error?.name === 'TimeoutError' ? 'timeout' : 'request_failed';
+  }
+  return { ...result, elapsedMs: Date.now() - start };
+}
+
+app.get('/api/accident-risk-area-test', async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (config.useMock) return res.json({status:'disabled_in_mock'});
+  const key = (process.env.DATA_GO_KR_SERVICE_KEY || '').trim();
+  if (!key) return res.json({status:'not_configured'});
+  riskAreaAttempt ??= probeRiskArea(key);
+  return res.json(await riskAreaAttempt);
+});
+
 let roadRiskTestCache, roadRiskTestPending;
 app.get('/api/road-risk-test', async (_req,res)=>{
  const key=process.env.KOROAD_RISK_API_KEY;

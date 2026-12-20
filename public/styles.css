@@ -121,3 +121,10 @@ dialog{border:0;border-radius:20px;padding:24px;width:min(480px,calc(100% - 32px
 #appIntro .intro-brand span{color:#176b87}
 #appIntro .intro-brand svg{flex:none;margin-right:6px}
 @media(prefers-reduced-motion:reduce){#appIntro{display:none!important}}
+
+.area-list{margin:8px 0 16px;border-radius:12px;background:#fff6f6;color:#8e2540;font-size:13px}
+.area-list summary{cursor:pointer;font-weight:700;padding:14px}
+.area-list button{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px;width:100%;padding:13px 14px;border:0;border-top:1px solid #f3d9df;background:transparent;color:#26364d;font-size:13px}
+.area-list button span{color:#a62c48}
+.area-strip-label{display:flex;align-items:center;gap:6px;margin:9px 0 0;font-size:12px;font-weight:600;color:#9f2843}
+.area-strip-label:before{content:"";background:#ce3751;width:10px;height:4px;border-radius:2px}

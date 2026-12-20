@@ -22,6 +22,35 @@ function aggregate(s,key,dist){
  const exposure=1-Math.exp(-s.reduce((a,x)=>a+x[key]*x.seconds/3600,0));
  return clamp(.3*mean+.25*tail/(dist*.1)+.15*sorted[0][key]+.15*high+.15*exposure);
 }
+// Experimental accident evidence. For each covered metre take the strongest
+// area only, then compare with the existing hotspot signal instead of summing.
+// This is a bounded heuristic for comparisons, not an official probability.
+export function areaExposure(areas,dist){
+ const bins=new Map();
+ for(const area of areas||[]){
+   const strength=1-Math.exp(-(.4+Math.min(1.6,
+     (area.accidents??0)*.015+(area.deaths??0)*.3+(area.serious??0)*.06)));
+   for(const [a,b] of area.ranges){
+     for(let i=Math.floor(a/100);i*100<b;i++){
+       if(!bins.has(i))bins.set(i,[]);
+       bins.get(i).push([Math.max(i*100,a),Math.min(b,(i+1)*100),strength]);
+     }
+   }
+ }
+ const result=new Map();
+ for(const [i,spans] of bins){
+   const cuts=[...new Set(spans.flatMap(([a,b])=>[a,b]))].sort((a,b)=>a-b);
+   let sum=0,covered=0;
+   for(let j=1;j<cuts.length;j++){
+     const a=cuts[j-1],b=cuts[j];
+     let peak=0;
+     for(const [from,to,value] of spans)if(from<=a&&to>=b)peak=Math.max(peak,value);
+     if(peak){covered+=b-a;sum+=peak*(b-a);}
+   }
+   result.set(i,{risk:sum/Math.min(100,dist-i*100),meters:covered});
+ }
+ return result;
+}
 export function segmentRouteScore(r,vehicleClass='heavy',road=null,external=null,archive=null){
  const dist=r.distanceM;if(!r.environment||!finite(dist)||dist<=0||dist>2000000)return null;
  const heavy=vehicleClass!=='light',general=r.accidentHistory?.general,truck=r.truck;
@@ -34,6 +63,7 @@ export function segmentRouteScore(r,vehicleClass='heavy',road=null,external=null
  const groups=[structure.filter(h=>h.kind==='slope'||h.kind==='compound'),structure.filter(h=>h.kind==='curve'||h.kind==='compound'),hazards.filter(h=>h.staticInventory&&h.kind==='ice'),hazards.filter(h=>h.staticInventory&&h.kind==='snow')];
  const traffic=[];let offset=0;
  for(const t of r.trafficSegments||[]){if(!finite(t.distanceM)||t.distanceM<=0)continue;traffic.push({...t,start:offset,end:offset+t.distanceM});offset+=t.distanceM;}
+ const exposure=areaExposure(r.accidentAreas?.areas,dist);
  const links=matchRiskLinks(r.path,dist,external?.rows,archive?.rows);
  // Experimental, capped local history adjustment. These are not live disruptions.
  const historical=new Map();
@@ -54,7 +84,8 @@ export function segmentRouteScore(r,vehicleClass='heavy',road=null,external=null
  const seconds=t&&finite(t.durationS)&&t.durationS>=0?t.durationS*length/t.distanceM:finite(duration)&&duration>=0?duration*length/dist:0;
  const primary=local(matches,km,.2,completeHistory(history),true);
  const confirmedTruckRisk=fallback?local(truckMatches,km,.2,true,true)[0]:0;
- const a=fallback?primary.map(v=>Math.max(v,confirmedTruckRisk)):primary;
+ const zone=exposure.get(segments.length);
+ const a=primary.map(v=>Math.max(v,confirmedTruckRisk,zone?.risk??0));
  const parts=groups.map((items,i)=>local(items,km,i<2?.1:.2,i===0?road?.slope?.status==='ok':i===1?road?.curve?.status==='ok':complete(r.winter)));
  const g=mix(parts,[.3,.3,.25,.15]);
  const wp=points[Math.round(mid/dist*2)],w=weather(wp?.status==='ok'?wp.weather:null);
@@ -66,13 +97,26 @@ export function segmentRouteScore(r,vehicleClass='heavy',road=null,external=null
  const cold=pair(finite(met?.temperatureC)?clamp((2-met.temperatureC)/10):null),wet=pair(finite(met?.precipitationProbability)?clamp(met.precipitationProbability/100):null);
  const interaction=[0,1].map(k=>.35*parts[0][k]*parts[2][k]*cold[k]*wet[k]+.25*parts[1][k]*wet[k]+.30*parts[2][k]*cold[k]*wet[k]);
  const [lo,hi]=base.map((b,k)=>clamp(1-(1-b)*(1-adjustment)*Math.exp(-interaction[k])));
- segments.push({start,end,length,seconds,lo,hi,factors,parts,link,records});
+ segments.push({start,end,length,seconds,lo,hi,factors,parts,link,records,zone});
  }
  const lo=aggregate(segments,'lo',dist),hi=aggregate(segments,'hi',dist);
  const profile=weights.map((_,i)=>segments.every(s=>s.factors[i][0]===s.factors[i][1])?round(100*segments.reduce((a,s)=>a+s.factors[i][0]*s.length,0)/dist):null);
  const observed=weights.map((_,i)=>{let known=0,sum=0;for(const s of segments){if(i===4){const c=s.link?.coverage??0;known+=s.length*c;sum+=s.length*(s.link?.low??0);}else if(i===1){s.parts.forEach((p,j)=>{if(p[0]===p[1]){const n=s.length*[.3,.3,.25,.15][j];known+=n;sum+=n*p[0];}});}else if(s.factors[i][0]===s.factors[i][1]){known+=s.length;sum+=s.length*s.factors[i][0];}}return {value:known>0?round(100*sum/known):null,coverage:round(100*known/dist)};});
+ // The fifth radar axis compares measured segment evidence only. Do not
+ // impute missing official grades or charge the area a second time in the score.
+
+ if(exposure.size && observed[4].coverage>0){
+   let sum=0,known=0;
+   for(const s of segments){
+     const c=s.link?.coverage??0;
+     known+=c*s.length;
+     sum+=Math.max(s.link?.low??0,c*(s.zone?.risk??0))*s.length;
+   }
+   observed[4].value=round(100*sum/known);
+ }
+ const radar=observed.map(p=>p.value===null?null:round(100-p.value));
  const coverage=round(100*segments.reduce((a,s)=>a+(1-(s.hi-s.lo))*s.length,0)/dist);
  const hasMeasurements=segments.some(s=>s.factors.some(([low,high])=>high-low<.999999));
- return {archiveCoverage:round(100*links.reduce((a,x)=>a+x.archiveM,0)/dist),historicalSegments:historical.size,score:hasMeasurements&&coverage>0?Math.floor(100*(1-hi)):null,upperScore:Math.ceil(100*(1-lo)),coverage,profile,observedProfile:observed,safetyProfile:observed.map(p=>p.value===null?null:round(100-p.value)),accidentSource,status:'experimental',validated:false,version:'segment-bounds-v3',externalCoverage:round(100*links.reduce((a,x)=>a+x.coverage*(x.endM-x.startM),0)/dist),interactionVersion:'prototype-0.35-0.25-0.30',segments:segments.map(s=>({startM:s.start,endM:s.end,low:round(s.lo*100),high:round(s.hi*100),...(s.records.length?{history:s.records}:{})}))};
+ return {archiveCoverage:round(100*links.reduce((a,x)=>a+x.archiveM,0)/dist),historicalSegments:historical.size,score:hasMeasurements&&coverage>0?Math.floor(100*(1-hi)):null,upperScore:Math.ceil(100*(1-lo)),coverage,profile,observedProfile:observed,safetyProfile:radar,accidentSource,status:'experimental',validated:false,version:'segment-bounds-v4',externalCoverage:round(100*links.reduce((a,x)=>a+x.coverage*(x.endM-x.startM),0)/dist),interactionVersion:'prototype-0.35-0.25-0.30',segments:segments.map(s=>({startM:s.start,endM:s.end,low:round(s.lo*100),high:round(s.hi*100),...(s.zone?{areaM:round(s.zone.meters)}:{}),...(s.records.length?{history:s.records}:{})}))};
 }
 

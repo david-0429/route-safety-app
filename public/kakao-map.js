@@ -9,6 +9,11 @@ function wrapper(obj){return {obj,addTo(target){if(target.items)target.items.pus
 window.L={
 map(id){native=new K.Map(document.getElementById(id),{center:ll([37.4,127.1]),level:7});return {setView(p,z){native.setCenter(ll(p));native.setLevel(Math.max(1,19-z));return this;},getZoom(){return 19-native.getLevel();},project(p){return native.getProjection().pointFromCoords(ll(p));},closeHazardPopup(){if(compactPopup){compactPopup.setMap(null);compactPopup=null;}},invalidateSize(){native.relayout();},fitBounds(points,o={}){if(!points.length)return;const b=new K.LatLngBounds();points.forEach(p=>b.extend(ll(p)));const t=o.paddingTopLeft||o.padding||[30,30],d=o.paddingBottomRight||o.padding||[30,30];native.setBounds(b,t[1],d[0],d[1],t[0]);},on(event,fn){K.event.addListener(native,event,e=>fn(e?.latLng?{latlng:{lat:e.latLng.getLat(),lng:e.latLng.getLng()}}:{}));}};},
 layerGroup(){return {items:[],addTo(){return this;},clearLayers(){this.items.forEach(x=>{if(x.dispose)x.dispose();x.obj.setMap(null);});this.items=[];}};},
+polygon(rings){
+ const paths=rings.map(r=>r.map(ll));
+ return wrapper(new K.Polygon({path:paths.length===1?paths[0]:paths,zIndex:2,
+   strokeWeight:1.5,strokeColor:'#ce3751',strokeOpacity:.8,fillColor:'#e53b58',fillOpacity:.18}));
+},
 polyline(p,o){return wrapper(new K.Polyline({path:Array.isArray(p[0]?.[0])?p.map(q=>q.map(ll)):p.map(ll),zIndex:o.zIndex??0,strokeWeight:o.weight,strokeColor:o.color,strokeOpacity:o.opacity??1,strokeStyle:'solid'}));},
 routeArrows(p){
  const coords=p.map(ll),obj=new K.Polyline({path:[],strokeWeight:1.6,strokeColor:'#ffffff',strokeOpacity:.85,strokeStyle:'solid',zIndex:30});

@@ -10,9 +10,10 @@ function routeBadge(i){const b=document.createElement("span");b.textContent=Stri
 function say(t, err) { $("msg").textContent = t; $("msg").className = err ? "err" : ""; }
 function fmtTime(s) { var m = Math.round(s / 60); return m >= 60 ? Math.floor(m / 60) + "시간 " + (m % 60) + "분" : m + "분"; }
 
-var kinds={historyGeneral:['일반 사고다발지역','#dc4949'],historyTruck:['화물차 사고다발지역','#a33b24'],historyFreezing:['결빙 사고다발지역','#1464a5'],slope:['급경사','#d97706'],curve:['급커브','#7c3aed'],compound:['급경사·급커브','#b45309'],accident:['사고','#dc4949'],work:['공사','#b45309'],ice:['결빙 취약','#0786b5'],snow:['적설 취약','#7c3aed'],weather:['날씨','#7c3aed'],cctv:['CCTV','#475569'],other:['기타','#64748b']};
+var kinds={riskArea:['사고위험지역','#ce3751'],historyGeneral:['일반 사고다발지역','#dc4949'],historyTruck:['화물차 사고다발지역','#a33b24'],historyFreezing:['결빙 사고다발지역','#1464a5'],slope:['급경사','#d97706'],curve:['급커브','#7c3aed'],compound:['급경사·급커브','#b45309'],accident:['사고','#dc4949'],work:['공사','#b45309'],ice:['결빙 취약','#0786b5'],snow:['적설 취약','#7c3aed'],weather:['날씨','#7c3aed'],cctv:['CCTV','#475569'],other:['기타','#64748b']};
 var iconPaths={"slope":"<path d=\"M3 19h18V7L3 19Z\"/>","curve":"<path d=\"M5 22V13a6 6 0 0 1 6-6h8M15 3l4 4-4 4M11 22v-8a1 1 0 0 1 1-1h7\"/>","compound":"<path d=\"M2 21 22 8v13H2M5 12V7a4 4 0 0 1 4-4h7m-3-2 3 2-3 3\"/>","snow":"<path d=\"M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M8 4l4 4 4-4M8 20l4-4 4 4\"/>","all":"<path d=\"m3 8 9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5\"/>","accident":"<path d=\"M12 3 22 21H2ZM12 9v5m0 3v1\"/>","work":"<rect x=\"3\" y=\"6\" width=\"18\" height=\"9\" rx=\"1\"/><path d=\"m4 14 7-7m1 7 7-7M6 15v6m12-6v6\"/>","ice":"<path d=\"M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M8 4l4 4 4-4M8 20l4-4 4 4\"/>","weather":"<path d=\"M5 15a4 4 0 0 1 0-8 6 6 0 0 1 11-1 5 5 0 0 1 2 9ZM8 18l-2 3m7-3-2 3m7-3-2 3\"/>","cctv":"<rect x=\"2\" y=\"6\" width=\"13\" height=\"12\" rx=\"2\"/><path d=\"m15 10 7-4v12l-7-4\"/>","other":"<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v6m0 3v1\"/>"};
 iconPaths.trafficTime='<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2M5 4l2 2M19 4l-2 2"/>';
+iconPaths.riskArea='<path d="M4 7 14 3l7 7-3 10H7L3 15Z M12 8v5m0 3v.1"/>';
 iconPaths.historyGeneral=iconPaths.accident;
 iconPaths.historyTruck='<path d="M2 5h12v12H2zM14 9h4l4 4v4h-8M5 17a2 2 0 1 0 4 0M16 17a2 2 0 1 0 4 0"/>';
 iconPaths.historyFreezing='<path d="M12 2 23 21H1zM12 8v9M8 10l8 5M8 15l8-5"/>';
@@ -20,6 +21,21 @@ function glyph(kind){return '<svg viewBox="0 0 24 24" width="22" height="22" fil
 const detailDialog=document.getElementById('hazardDialog');
 const detailBody=document.getElementById('hazardBody');
 function detailRow(label,value){const row=document.createElement('div');row.className='detail-row';const a=document.createElement('span'),b=document.createElement('span');a.textContent=label;b.textContent=value;row.append(a,b);return row;}
+function areaDistance(m){
+ if(!Number.isFinite(m))return "미확인";
+ if(m>0&&m<1)return "1 m 미만";
+ return m>=1000?(m/1000).toFixed(2)+" km":Math.round(m)+" m";
+}
+function openArea(area,index,year){
+ $("hazardTitle").textContent="사고위험지역 "+(index+1);
+ const fmt=(n,unit)=>Number.isFinite(n)?n+unit:"미확인";
+ detailBody.replaceChildren(detailRow("첫 진입","출발 후 "+areaDistance(area.ranges[0][0])),
+   detailRow("통과 거리",areaDistance(area.distanceM)),
+   detailRow(year+"년 지역 내 사고",fmt(area.accidents,"건")),
+   detailRow("사망자",fmt(area.deaths,"명")),detailRow("중상자",fmt(area.serious,"명")));
+ if(area.causes.length)detailBody.append(detailRow("사고 유형",area.causes.join(" · ")));
+ if(!detailDialog.open)detailDialog.showModal();
+}
 function openHazard(h){
  document.getElementById('hazardTitle').textContent=h.title||'위험 정보';
  detailBody.replaceChildren();
@@ -64,6 +80,15 @@ const hazardLayer=L.layerGroup().addTo(map);
 function drawHazardMarkers(){
  if(!data)return;
  map.closeHazardPopup();hazardLayer.clearLayers();markers.clear();
+ const zones=data.routes[sel].accidentAreas;
+ if(zones && active.has('riskArea') && L.polygon){
+   zones.areas.forEach((a,i)=>{
+     for(const polygon of a.polygons){
+       L.polygon(polygon.map(ring=>ring.map(([x,y])=>[y,x]))).addTo(hazardLayer)
+         .on('click',()=>openArea(a,i,zones.year));
+     }
+   });
+ }
  const groups=[];
  const zoom=map.getZoom(),radius=zoom<=12?52:zoom<=14?36:zoom<=16?24:20;
  for(const h of visibleHazards()){
@@ -322,6 +347,13 @@ function renderAnalysis(){
  const panel=(id,title)=>{const root=$(id);let el=root.querySelector(".analysis-extra");if(!el){el=node("section","analysis-extra");root.prepend(el);}el.replaceChildren(node("h3","",title));return el;};
  const tile=(label,value,color="#64748b",kind="other")=>{if(data.analysisStatus==="loading"&&/^(미수신|예보 미수신|미확인|—|자료 미수신)$/.test(String(value)))value="분석 중…";const e=node("div","visual-tile");e.style.setProperty("--tone",color);const i=node("span","visual-icon");i.innerHTML=glyph(kind);e.append(i,node("span","visual-label",label),node("strong","visual-value",value));return e;};
  const grid=(p,items)=>{const g=node("div","visual-grid");g.append(...items);p.append(g);};
+ const areaTiles=(z)=>{
+   const prefix=z?.status==="partial"?"확인 ":"";
+   const known=Number.isFinite(z?.count);
+   const missing=data.analysisStatus==="loading"?"분석 중…":z?.status==="partial"?"일부 미확인":"미수신";
+   return [tile("사고위험지역",known?prefix+z.count+"곳":missing,"#ce3751","riskArea"),
+     tile("위험지역 통과 거리",known?prefix+areaDistance(z.distanceM):missing,"#ce3751","riskArea")];
+ };
  const time=ss.length&&Number.isFinite(r.trafficDurationS)?r.trafficDurationS:null;
  const traffic=panel("categoryTraffic","교통 흐름");
  const picker=node("div","traffic-picker");data.routes.forEach((x,i)=>{const btn=node("button","");btn.type="button";btn.setAttribute("aria-pressed",String(i===sel));btn.append(routeBadge(i),node("span","",fmtTime(x.trafficDurationS??x.durationS)));btn.onclick=()=>{sel=i;draw();renderList();};picker.append(btn);});traffic.append(picker);
@@ -415,6 +447,8 @@ function renderAnalysis(){
    const note=node("div","",data.analysisStatus==="loading"?"분석 중...":"바깥쪽일수록 높은 점수"+(missing?"  ·  — 미확인":"")+(shown.length>1?"  ·  항목별 점수는 반올림":""));
    note.style.cssText="font-size:12px;text-align:center;color:#536981;margin:9px 0 3px";
    chart.append(note);
+   if(shown.some(x=>data.routes[examples.indexOf(x)]?.accidentAreas?.count>0))
+     chart.append(node("div","visual-note","사고위험지역 통과 구간 반영 · 분홍색 띠"));
    const fallback=shown.filter(x=>x.accidentSource==="general_fallback");
    if(fallback.length){
      const label=fallback.length===shown.length?"사고 안전성":fallback.map(x=>x.name).join("·")+" 경로 사고 안전성";
@@ -458,19 +492,51 @@ function renderAnalysis(){
  const add=(tag,attrs)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);svg.append(el);return el;};
  const xx=m=>30+296*m/r.distanceM,yy=v=>120-v;
  for(const v of [0,25,50,75,100]){add("line",{x1:30,x2:326,y1:yy(v),y2:yy(v),stroke:"#e2e8f0"});add("text",{x:24,y:yy(v)+3,"text-anchor":"end","font-size":9,fill:"#64748b"}).textContent=v;}
+ const zone=r.accidentAreas;
+ if(zone){
+   const text=zone.count==null?(zone.status==="partial"?"일부 미확인":"미수신"):
+     (zone.status==="partial"?"일부 ":"")+zone.count+"곳 · "+areaDistance(zone.distanceM);
+   card.append(node("p","area-strip-label","사고위험지역 통과  "+text));
+   for(const [from,to] of zone.ranges){
+     add("rect",{x:xx(from),y:20,width:Math.max(1,xx(to)-xx(from)),height:100,fill:"#e53b58","fill-opacity":.13});
+     add("rect",{x:xx(from),y:15,width:Math.max(1,xx(to)-xx(from)),height:3,rx:1,fill:"#ce3751"});
+   }
+ }
  const color=v=>v>=60?"#dc2626":v>=30?"#d97706":"#16a34a";
  let prev=null;for(const q of seg){const x=xx(q.startM),y=yy(q.low);if(prev)add("line",{x1:x,x2:x,y1:yy(prev.low),y2:y,stroke:color(Math.max(prev.low,q.low)),"stroke-width":2.5});add("line",{x1:x,x2:xx(q.endM),y1:y,y2:y,stroke:color(q.low),"stroke-width":2.5,"stroke-linecap":"round"});prev=q;}
- for(const f of [0,.25,.5,.75,1])add("text",{x:xx(r.distanceM*f),y:139,"text-anchor":f===0?"start":f===1?"end":"middle","font-size":9,fill:"#64748b"}).textContent=(r.distanceM*f/1000).toFixed(1)+" km";
+ for(const f of [0,.25,.5,.75,1])add("text",{x:xx(r.distanceM*f),y:139,"text-anchor":f===0?"start":f===1?"end":"middle","font-size":9,fill:"#64748b"}).textContent=r.distanceM<1000?Math.round(r.distanceM*f)+" m":(r.distanceM*f/1000).toFixed(1)+" km";
  card.append(svg);safety.append(card);
  }
   }
  const risk=panel("categoryRisk","주행 위험 분석");if(data.analysisStatus==="loading")risk.append(node("p","visual-note","기상·사고·취약구간 분석 중…"));const observed=hs.filter(h=>h.kind!=="cctv"),staticCount=observed.filter(h=>h.staticInventory).length;const countLabel=v=>Number.isFinite(v)?v+"곳":data.analysisStatus==="loading"?"분석 중…":"미수신";
  const histLabel=v=>v?.status==="ok"?countLabel(v.count):v?.status==="partial"?"일부 조회 · "+(v.displayCount??0)+"곳 이상":"미수신";
- grid(risk,[tile("일반 사고다발지역",histLabel(r.accidentHistory?.general),"#e34d59","accident"),tile("화물차 사고다발지역",r.truck?.status==="ok"?countLabel(r.truck.count):r.truck?.status==="partial"?"일부 조회 · "+(r.truck.displayCount??0)+"곳 이상":r.truck?.status==="not_configured"?"API 설정 필요":"미수신","#e34d59","accident"),tile("결빙 사고다발지역",histLabel(r.accidentHistory?.freezing),"#149bc2","ice"),tile("결빙 취약구간",countLabel(r.winter?.counts?.ice),"#0786b5","ice"),tile("적설 취약구간",countLabel(r.winter?.counts?.snow),"#7c3aed","snow"),...['slope','curve'].map(kind=>{const el=tile(kinds[kind][0],'분석 중',kinds[kind][1],kind);el.querySelector('.visual-value').dataset.roadEnvironmentKind=kind;return el;}),roadRiskTile(tile),tile("기온",Number.isFinite(weather?.temperatureC)?weather.temperatureC+"°C":"미수신","#149bc2","weather"),tile("강수 확률",Number.isFinite(weather?.precipitationProbability)?weather.precipitationProbability+"%":"미수신","#149bc2","weather"),tile("교통 반영 시간",time!==null?fmtTime(time):"미수신","#2879ef","trafficTime")]);refreshRoadEnvironmentTiles();
+ grid(risk,[...(data.mock?[]:areaTiles(r.accidentAreas)),tile("일반 사고다발지역",histLabel(r.accidentHistory?.general),"#e34d59","accident"),tile("화물차 사고다발지역",r.truck?.status==="ok"?countLabel(r.truck.count):r.truck?.status==="partial"?"일부 조회 · "+(r.truck.displayCount??0)+"곳 이상":r.truck?.status==="not_configured"?"API 설정 필요":"미수신","#e34d59","accident"),tile("결빙 사고다발지역",histLabel(r.accidentHistory?.freezing),"#149bc2","ice"),tile("결빙 취약구간",countLabel(r.winter?.counts?.ice),"#0786b5","ice"),tile("적설 취약구간",countLabel(r.winter?.counts?.snow),"#7c3aed","snow"),...['slope','curve'].map(kind=>{const el=tile(kinds[kind][0],'분석 중',kinds[kind][1],kind);el.querySelector('.visual-value').dataset.roadEnvironmentKind=kind;return el;}),roadRiskTile(tile),tile("기온",Number.isFinite(weather?.temperatureC)?weather.temperatureC+"°C":"미수신","#149bc2","weather"),tile("강수 확률",Number.isFinite(weather?.precipitationProbability)?weather.precipitationProbability+"%":"미수신","#149bc2","weather"),tile("교통 반영 시간",time!==null?fmtTime(time):"미수신","#2879ef","trafficTime")]);refreshRoadEnvironmentTiles();
  const tabs=node("div","visual-grid demo-tabs"),detail=node("div","");tabs.style.cssText="grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:12px 0";const all=Array.from(risk.children).slice(1);
  const groups={all:"AI",traffic:"교통",road:"도로",weather:"기상",event:"위험"};
- for(const [key,label] of Object.entries(groups)){const b=node("button","visual-tile",label);b.type="button";const symbol=node("span","");symbol.innerHTML=key==="all"?'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5zM19 2v4m-2-2h4"/></svg>':key==="traffic"?'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11l2-5h10l2 5M5 11h14a2 2 0 0 1 2 2v5H3v-5a2 2 0 0 1 2-2zM5 18v2m14-2v2M7 14h1m8 0h1"/></svg>':glyph(({road:"other",weather:"weather",event:"accident"})[key]);symbol.style.cssText="display:block;margin:0 auto 4px;width:20px;height:20px";b.prepend(symbol);b.onclick=()=>{for(const x of tabs.children){x.setAttribute("aria-pressed",String(x===b));x.style.background=x===b?"#2879ef":"#eef3f9";x.style.color=x===b?"white":"#334155";}for(const x of all)x.hidden=key!=="all";detail.replaceChildren();flow.hidden=key!=="traffic";if(key==="all"||key==="traffic")return;
+ for(const [key,label] of Object.entries(groups)){const b=node("button","visual-tile",label);b.type="button";const symbol=node("span","");symbol.innerHTML=key==="all"?'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5zM19 2v4m-2-2h4"/></svg>':key==="traffic"?'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11l2-5h10l2 5M5 11h14a2 2 0 0 1 2 2v5H3v-5a2 2 0 0 1 2-2zM5 18v2m14-2v2M7 14h1m8 0h1"/></svg>':glyph(({road:"other",weather:"weather",event:"accident"})[key]);symbol.style.cssText="display:block;margin:0 auto 4px;width:20px;height:20px";b.prepend(symbol);b.onclick=()=>{data.riskTab=key;for(const x of tabs.children){x.setAttribute("aria-pressed",String(x===b));x.style.background=x===b?"#2879ef":"#eef3f9";x.style.color=x===b?"white":"#334155";}for(const x of all)x.hidden=key!=="all";detail.replaceChildren();flow.hidden=key!=="traffic";if(key==="all"||key==="traffic")return;
  if(key==="road"){
+ if(!data.mock){
+   const z=r.accidentAreas;
+   detail.append(node("h3","","경로가 지나는 사고위험지역"));
+   grid(detail,areaTiles(z));
+   if(z){
+     const note=node("p","visual-note",(z.status==="partial"?"일부 지역 미수신 · ":"")+"표본 시군구 기준 · 중복 거리 제외");
+     const link=node("a","","한국도로교통공단 TAAS · "+z.year+"년 ↗");
+     link.href="https://www.data.go.kr/data/15058065/openapi.do";link.target="_blank";link.rel="noopener noreferrer";
+     note.append(document.createElement("br"),link);detail.append(note);
+     if(z.areas.length){
+       const list=node("details","area-list");
+       list.append(node("summary","","통과 구간 및 사고 이력 보기"));
+       z.areas.forEach((area,i)=>{
+         const b=node("button","");b.type="button";
+         b.append(node("strong","","출발 후 "+areaDistance(area.ranges[0][0])),
+           node("span","",areaDistance(area.distanceM)+" 통과  ›"));
+         b.onclick=()=>openArea(area,i,z.year);list.append(b);
+       });
+       detail.append(list);
+     }
+   }
+ }
  const ari=data.replay?.[sel]?.ari;
  if(ari){
    detail.append(node("h3","","과거 교통사고 도로위험도지수"),
@@ -520,6 +586,7 @@ function renderAnalysis(){
  const donut=node("div","visual-ring traffic-donut");let offset=0;const stops=[];for(const k of Object.keys(colors)){const p=total?amounts[k]/total*100:0;if(p>0){stops.push(colors[k]+" "+offset+"% "+(offset+p)+"%");offset+=p;}}donut.style.cssText="width:88px;height:88px;flex:0 0 88px;background:"+(stops.length?"conic-gradient("+stops.join(",")+")":"#e2e8f0");donut.append(node("strong","",km(r.distanceM)));const pair=node("div","visual-hero");pair.append(donut,legend.cloneNode(true));flow.append(pair);risk.append(flow);flow.hidden=true;
  const routePicker=node("div","visual-grid route-picker");routePicker.style.cssText="grid-template-columns:repeat(auto-fit,minmax(85px,1fr));gap:8px;margin:12px 0";
  data.routes.forEach((x,i)=>{const b=node("button","");b.type="button";b.style.cssText="border:1px solid "+(i===sel?"#2879ef":"#dbe3ed")+";background:"+(i===sel?"#edf4ff":"white")+";color:#334155;border-radius:10px;min-height:60px;padding:8px";b.setAttribute("aria-pressed",String(i===sel));const label=node("strong","","경로 "+String.fromCharCode(65+i));label.style.display="block";label.textContent="";label.append(routeBadge(i));b.style.borderColor=i===sel?routeColor(i):"#dbe3ed";b.append(label,node("small","",fmtTime(x.trafficDurationS??x.durationS)+" · "+km(x.distanceM)));b.onclick=()=>{sel=i;draw();renderList();};routePicker.append(b);});risk.insertBefore(routePicker,tabs);{const ai=aiInsightCard(data.ai?.insights?.[sel]||aiLine(sel),false,data.ai?.titles?.[sel]);risk.insertBefore(ai,tabs.nextSibling);all.push(ai);}
+ if(data.riskTab && data.riskTab!=="all")tabs.children[Object.keys(groups).indexOf(data.riskTab)]?.click();
 
 }
 

@@ -1,3 +1,4 @@
+import {getAccidentAreas,areaSummary} from '../services/accident-areas.js';
 import {replay,scoringData,historyForAnalysis} from '../services/seoul-replay.js';
 import {roadRiskForRoute} from '../services/roadRisk.js';
 import { loadRoadEnvironment, matchRoadEnvironment } from '../services/roadEnvironment.js';
@@ -134,10 +135,11 @@ router.get('/route', async (req, res, next) => {
       return {status:'ok',weather:{...primary.weather,coverage:ok.length+'/3 지점',points},points};
     }));
     const timed=async(fn)=>{const t=Date.now();const value=await fn();return {value,ms:Date.now()-t};};
-    const [forecastResult,truckResult,historyResult,winterResult]=await Promise.all([
+    const [forecastResult,truckResult,historyResult,winterResult,areaResult]=await Promise.all([
       timed(()=>forecastTask),timed(()=>demo?routes.map(()=>null):getTruckHotspotsForRoutes(routes)),
       timed(()=>demo?routes.map(()=>null):getAccidentHistoryForRoutes(routes)),
-      timed(()=>routes.map(r=>demo?null:matchWinterRoute(r.path)))
+      timed(()=>routes.map(r=>demo?null:matchWinterRoute(r.path))),
+      timed(()=>demo?[]:getAccidentAreas(routes))
     ]);
     const forecasts=forecastResult.value,truck=truckResult.value,history=historyResult.value,winter=winterResult.value;
 
@@ -147,6 +149,7 @@ router.get('/route', async (req, res, next) => {
         assessed.truck={status:truck[i].status,year:truck[i].year,count:truck[i].count,displayCount:truck[i].displayCount??0,totalAccidents:truck[i].totalAccidents??null,truncated:truck[i].truncated??false,matches:(truck[i].matches||[]).map(({id,name,x,y,km,offM,year,fatalities,seriousInjuries})=>({id,name,x,y,km,offM,year,fatalities,seriousInjuries}))};
         // Truck hotspots inform the analysis profile only; no map markers.
       }
+      if(!demo)assessed.accidentAreas=areaResult.value[i];
       if(!demo&&history[i])assessed.accidentHistory=history[i];
       if(!demo&&winter[i]){
         assessed.hazards=[...assessed.hazards,...winter[i].matches].sort((a,b)=>a.km-b.km);
@@ -173,20 +176,22 @@ router.get('/route', async (req, res, next) => {
         r.environment.scoreStatus=indicator?'experimental':'unavailable';
         r.environment.profile=indicator?.profile??[null,null,null,null,null];
         r.environment.safetyProfile=indicator?.safetyProfile??[null,null,null,null,null];
-        r.environment.profileVersion='segment-bounds-v3';
+        r.environment.profileVersion=indicator?.version??'segment-bounds-v3';
         const re=roadJob?.value?.routes?.[i], rr=riskJob?.value?.routes?.[i];
         r.environment.finalAnalysis={
           ...historyForAnalysis(replayData[i],indicator),
+          accidentAreas:areaSummary(r.accidentAreas),
           roadStructure:{slope:re?.slope??null,curve:re?.curve??null},roadRisk:rr?{status:rr.status,min:rr.min,max:rr.max,count:rr.count,vehicleCode:rr.vehicleCode}:null,scoreRange:indicator?[indicator.score,indicator.upperScore]:null,observedProfile:indicator?.observedProfile??null,coverage:indicator?.coverage??null,accidentSource:indicator?.accidentSource??null,externalCoverage:indicator?.externalCoverage??null,segmentSummary:indicator?.segments?.length?{count:indicator.segments.length,peakLow:Math.max(...indicator.segments.map(s=>s.low)),peakHigh:Math.max(...indicator.segments.map(s=>s.high)),highRiskDistanceM:indicator.segments.reduce((a,s)=>a+(s.low>=60?s.endM-s.startM:0),0)}:null};
       }
     });
     if(!demo&&forecasts.some(f=>f?.status!=='ok'))warnings.push('일부 경로의 기상청 단기예보를 받지 못했습니다. 해당 값은 미수신으로 표시합니다.');
     if(!demo&&winter.some(w=>w?.status!=='ok'))warnings.push('일부 결빙·적설 취약구간 자료를 불러오지 못했습니다.');
+    if(!demo&&areaResult.value.some(x=>x.status!=='ok'))warnings.push('사고위험지역 일부 또는 전체 미수신 · 확인된 통과 구간만 반영했습니다.');
     if(!demo&&history.some(x=>x?.general?.status!=='ok'||x?.freezing?.status!=='ok'))warnings.push('과거 사고다발지역의 일부 지역 조회가 완료되지 않았습니다. 미확보 자료는 0건으로 처리하지 않습니다.');
     if(!demo)warnings.push('취약구간 근접 판정은 행정자료 양 끝 좌표를 이은 근사 선형이며 실제 도로와 일치하거나 통행 위험을 입증하지 않습니다.');
     const fastestIndex = enrichedRoutes.length ? 0 : null;
     const lowerRiskIndex = demo && enrichedRoutes.length ? enrichedRoutes.reduce((best,r,i)=>r.safety.score>enrichedRoutes[best].safety.score?i:best,0) : null;
-    const result = { replay:replayData, trafficFetchedAt,timingMs:{geocode:geocodeMs,directions:directionsMs,forecast:forecastResult.ms,truck:truckResult.ms,history:historyResult.ms,winter:winterResult.ms,total:Date.now()-started}, recommendations:{fastestIndex,lowerRiskIndex}, from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, temporaryRisk:temporary, geometrySource: config.useMock ? "sample" : "kakao", trafficSource: demo ? "sample" : "kakao" };
+    const result = { replay:replayData, trafficFetchedAt,timingMs:{geocode:geocodeMs,directions:directionsMs,forecast:forecastResult.ms,truck:truckResult.ms,history:historyResult.ms,accidentAreas:areaResult.ms,winter:winterResult.ms,total:Date.now()-started}, recommendations:{fastestIndex,lowerRiskIndex}, from: a, to: b, routes: enrichedRoutes, warnings, mock: demo, temporaryRisk:temporary, geometrySource: config.useMock ? "sample" : "kakao", trafficSource: demo ? "sample" : "kakao" };
     {result.aiId=randomUUID();if(aiInputs.size>=256)aiInputs.delete(aiInputs.keys().next().value);aiInputs.set(result.aiId,{routes:enrichedRoutes,expires:Date.now()+Math.max(config.routeCacheTtlMs,600000)});}
     if(demo){if (cache.size >= 256) cache.delete(cache.keys().next().value);
     cache.set(key, { expires: Date.now() + config.routeCacheTtlMs, value: result });}

@@ -107,25 +107,39 @@ export function matchTruckHotspots(path,items,{radiusM=200,limit=40}={}){
  return {matches:matched.slice(0,limit),count:matched.length,totalAccidents:counts.every(Number.isFinite)?counts.reduce((a,b)=>a+b,0):null,truncated:matched.length>limit};
 }
 export async function routeDistricts(routes){
- const points=routes.flatMap(r=>sampleRoutePoints(r.path));
- const deduped=[...new Map(points.map(p=>[p.map(x=>x.toFixed(3)).join(':'),p])).values()];
+ const samples=routes.map(r=>sampleRoutePoints(r.path));
+ const key=p=>p.map(x=>x.toFixed(3)).join(':');
+ const deduped=[...new Map(samples.flat().map(p=>[key(p),p])).values()];
  const regions=await mapLimit(deduped,regionFor,4);
  const unique=[...new Map(regions.filter(x=>x?.status==='ok').map(x=>[x.siDo+x.guGun,x])).values()];
- return {unique,complete:regions.length>0&&regions.every(x=>x?.status==='ok')};
+ const lookup=new Map(deduped.map((p,i)=>[key(p),regions[i]]));
+ const byRoute=samples.map(points=>[...new Set(points.map(p=>{
+   const region=lookup.get(key(p));
+   return region?.status==='ok'?region.siDo+region.guGun:null;
+ }))]);
+ return {unique,byRoute,complete:regions.length>0&&regions.every(x=>x?.status==='ok')};
+}
+
+// Share the requests and nearby matches, but assess missing/capped districts
+// only against the samples for the particular route.
+export function districtCoverage(byRoute,selected,results,usable=x=>x?.status==='ok'){
+ const available=new Set(selected.filter((_,i)=>usable(results[i])).map(d=>d.siDo+d.guGun));
+ return byRoute.map(codes=>codes.length>0&&codes.every(code=>available.has(code)));
 }
 export async function getTruckHotspotsForRoutes(routes){
  if(!routes?.length)return [];
  if(!apiKey())return routes.map(()=>({status:'not_configured',matches:[],count:null,year:positiveYear()}));
  if(!process.env.KAKAO_REST_API_KEY)return routes.map(()=>({status:'not_configured',matches:[],count:null,year:positiveYear()}));
- const {unique,complete}=await routeDistricts(routes);
+ const {unique,byRoute}=await routeDistricts(routes);
  if(!unique.length)return routes.map(()=>({status:'unavailable',matches:[],count:null,year:positiveYear()}));
  // Limit district requests even for unusually long routes.
  const selected=unique.slice(0,18);
  const year=positiveYear();
  const results=await mapLimit(selected,r=>districtHotspots(r.siDo,r.guGun,year),4);
- const incomplete=!complete||selected.length!==unique.length||results.some(x=>x?.status!=='ok');
+ const ready=districtCoverage(byRoute,selected,results);
  const all=results.flatMap(x=>x?.items||[]);
- return routes.map(r=>{
+ return routes.map((r,i)=>{
+  const incomplete=!ready[i];
   const matched=matchTruckHotspots(r.path,all);
   return {status:incomplete?'partial':'ok',year,count:incomplete?null:matched.count,displayCount:matched.matches.length,totalAccidents:incomplete?null:matched.totalAccidents,matches:matched.matches,truncated:matched.truncated||incomplete};
  });

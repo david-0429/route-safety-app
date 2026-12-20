@@ -39,3 +39,44 @@ test('incomplete truck and general lookup still leaves accident axis unknown',()
  assert.equal(s.observedProfile[0].coverage,0);
  }
 });
+
+const zone={accidents:18,serious:3,deaths:1,ranges:[[20,70]]};
+const zones={status:'ok',count:1,hasDistrictData:true,areas:[zone],distanceM:50};
+function withAreas(vehicle,areas,truck=partial(),general=partial()){
+ return segmentRouteScore({...route,truck,accidentHistory:{general},accidentAreas:areas},vehicle);
+}
+
+test('area data rescues the axis for both vehicles and matches the regular area calculation',()=>{
+ for(const v of ['light','heavy']){
+   const a=withAreas(v,zones),normal=withAreas(v,zones,complete(),complete());
+   assert.equal(a.accidentSource,'area_fallback');
+   assert.ok(a.safetyProfile[0]>0 && a.safetyProfile[0]<100);
+   assert.equal(a.observedProfile[0].coverage,100);
+   assert.deepEqual(a.safetyProfile,normal.safetyProfile);
+   assert.equal(a.score,normal.score);
+   assert.equal(a.safetyProfile[0],withAreas(v,{...zones,areas:[zone,zone]}).safetyProfile[0]);
+ }
+});
+test('partial general and truck matches are retained on area fallback, with vehicle priority',()=>{
+ const a=withAreas('heavy',zones,partial([hotspot]));
+ assert.ok(a.safetyProfile[0]<withAreas('heavy',zones).safetyProfile[0]);
+ assert.equal(a.safetyProfile[0],withAreas('heavy',zones,partial([hotspot]),partial([hotspot])).safetyProfile[0]);
+ assert.equal(a.safetyProfile[0],withAreas('light',zones,partial(),partial([hotspot])).safetyProfile[0]);
+ assert.equal(withAreas('light',zones,partial([hotspot])).safetyProfile[0],withAreas('light',zones).safetyProfile[0]);
+});
+test('no data and a surveyed route with zero intersections remain distinct',()=>{
+ const zero={...zones,areas:[],count:0,distanceM:0};
+ assert.equal(withAreas('light',zero).safetyProfile[0],100);
+ for(const a of [{...zero,hasDistrictData:false},{...zero,status:'partial'},null]){
+   assert.equal(withAreas('light',a).safetyProfile[0],null);
+ }
+});
+test('partial area evidence gets distance-weighted coverage and does not narrow the overall bounds',()=>{
+ const a=withAreas('heavy',{...zones,status:'partial'});
+ assert.equal(a.accidentSource,'partial_evidence');
+ assert.equal(a.observedProfile[0].coverage,44.2);
+ assert.equal(a.profile[0],null);
+ assert.ok(a.safetyProfile[0]>0 && a.safetyProfile[0]<100);
+ assert.equal(a.score,withAreas('heavy',null).score);
+ assert.equal(withAreas('heavy',null,partial([hotspot])).observedProfile[0].coverage,88.5);
+});

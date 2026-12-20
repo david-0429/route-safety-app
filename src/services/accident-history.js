@@ -1,4 +1,4 @@
-import {routeDistricts,matchTruckHotspots} from './truck-hotspots.js';
+import {districtCoverage,routeDistricts,matchTruckHotspots} from './truck-hotspots.js';
 
 // Official historical hotspot lists. Matching the published representative point to a
 // searched polyline is approximate and does not represent every accident on that road.
@@ -67,16 +67,17 @@ export async function getAccidentHistoryForRoutes(routes){
  const searchYear=year();
  const data=await Promise.all(Object.keys(TYPES).map(async type=>{
   const found=await limitedMap(selected,d=>districtData(type,d.siDo,d.guGun,searchYear));
-  const complete=districts.complete&&selected.length===districts.unique.length&&found.every(r=>r?.status==='ok');
+  const ready=districtCoverage(districts.byRoute,selected,found);
   const unique=[...new Map(found.flatMap(r=>r?.items||[]).map(x=>[x.id,x])).values()];
-  return [type,{complete,items:unique}];
+  return [type,{ready,items:unique}];
  }));
  const groups=Object.fromEntries(data);
- return routes.map(r=>Object.fromEntries(Object.entries(groups).map(([type,info])=>{
+ return routes.map((r,i)=>Object.fromEntries(Object.entries(groups).map(([type,info])=>{
+  const complete=info.ready[i];
   const m=matchAccidentHistory(r.path,info.items);
-  return [type,{status:info.complete?'ok':'partial',year:searchYear,period:type==='freezing'?(searchYear-4)+'~'+searchYear:String(searchYear),
-   count:info.complete?m.count:null,displayCount:m.matches.length,
-   totalAccidents:info.complete?m.totalAccidents:null,truncated:m.truncated||!info.complete,
+  return [type,{status:complete?'ok':'partial',year:searchYear,period:type==='freezing'?(searchYear-4)+'~'+searchYear:String(searchYear),
+   count:complete?m.count:null,displayCount:m.matches.length,
+   totalAccidents:complete?m.totalAccidents:null,truncated:m.truncated||!complete,
    radiusM:200,source:'한국도로교통공단',matchMethod:'representative_point_distance',
    // Keep individual historical locations out of the live-incident map layer.
    matches:m.matches.map(({id,name,x,y,km,offM,accidentCount,fatalities,seriousInjuries,year})=>({id,name,x,y,km,offM,accidentCount,fatalities,seriousInjuries,year}))}];

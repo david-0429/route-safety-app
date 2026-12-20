@@ -1,7 +1,7 @@
 import { wktToGeoJSON } from '@terraformer/wkt';
 import proj4 from 'proj4';
 import { distanceM } from '../lib/geo.js';
-import { routeDistricts } from './truck-hotspots.js';
+import { routeDistricts, districtCoverage } from './truck-hotspots.js';
 
 // https://www.data.go.kr/data/15058065/openapi.do
 const ENDPOINT = 'https://apis.data.go.kr/B552061/accidentRiskArea/getRestAccidentRiskArea';
@@ -169,21 +169,24 @@ export async function getAccidentAreas(routes) {
   const empty=()=>routes.map(missing);
   if (!key || !process.env.KAKAO_REST_API_KEY) return empty();
   try {
-    const {unique,complete}=await routeDistricts(routes);
+    const {unique,byRoute}=await routeDistricts(routes);
     if (!unique.length) return empty();
     const selected=unique.slice(0,18), results=[];
     const deadline=Date.now()+10000;
     let cursor=0;
     async function worker() {
       while (cursor<selected.length && Date.now()<deadline) {
-        const d=selected[cursor++];
-        results.push(await districtData(d,key,deadline));
+        const index=cursor++;
+        results[index]=await districtData(selected[index],key,deadline);
       }
     }
     await Promise.all(Array.from({length:Math.min(4,selected.length)},worker));
     if (!results.some(r=>r.ok || r.items.length)) return empty();
     const items=results.flatMap(r=>r.items);
-    const full=complete && results.length===unique.length && results.every(r=>r.ok);
-    return routes.map(r=>matchAreas(r,items,full));
+    const ready=districtCoverage(byRoute,selected,results,r=>r?.ok);
+    const populated=districtCoverage(byRoute,selected,results,r=>r?.ok && r.items.length>0);
+    return routes.map((r,i)=>({
+      ...matchAreas(r,items,ready[i]), hasDistrictData:populated[i]
+    }));
   } catch { return empty(); }
 }

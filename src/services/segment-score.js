@@ -54,16 +54,24 @@ export function areaExposure(areas,dist){
 export function segmentRouteScore(r,vehicleClass='heavy',road=null,external=null,archive=null){
  const dist=r.distanceM;if(!r.environment||!finite(dist)||dist<=0||dist>2000000)return null;
  const heavy=vehicleClass!=='light',general=r.accidentHistory?.general,truck=r.truck;
- // When truck lookup is incomplete, use complete general hotspots as a proxy.
- // Keep any confirmed truck matches as additional evidence (max, not sum).
- const fallback=heavy&&!completeHistory(truck)&&completeHistory(general);
- const history=heavy&&!fallback?truck:general;
- const accidentSource=fallback?'general_fallback':heavy?'truck':'general';
- const matches=Array.isArray(history?.matches)?history.matches:[],truckMatches=fallback&&Array.isArray(truck?.matches)?truck.matches:[],hazards=r.hazards||[],structure=road?.hazards||[];
+ // Prefer complete vehicle-specific data. If incomplete, keep confirmed
+ // matches from each applicable source and compare them by max, never sum.
+ const truckPrimary=heavy&&completeHistory(truck);
+ const history=truckPrimary?truck:general;
+ const hotspotsReady=completeHistory(history);
+ const matches=Array.isArray(history?.matches)?history.matches:[];
+ const truckMatches=heavy&&!truckPrimary&&Array.isArray(truck?.matches)?truck.matches:[];
+ const hazards=r.hazards||[],structure=road?.hazards||[];
  const groups=[structure.filter(h=>h.kind==='slope'||h.kind==='compound'),structure.filter(h=>h.kind==='curve'||h.kind==='compound'),hazards.filter(h=>h.staticInventory&&h.kind==='ice'),hazards.filter(h=>h.staticInventory&&h.kind==='snow')];
  const traffic=[];let offset=0;
  for(const t of r.trafficSegments||[]){if(!finite(t.distanceM)||t.distanceM<=0)continue;traffic.push({...t,start:offset,end:offset+t.distanceM});offset+=t.distanceM;}
  const exposure=areaExposure(r.accidentAreas?.areas,dist);
+ // A district with no published rows cannot establish a route-wide negative.
+ const zones=r.accidentAreas;
+ const areaReady=complete(zones)&&Array.isArray(zones.areas)&&
+   (zones.hasDistrictData===true || (zones.hasDistrictData==null && exposure.size>0));
+ const areaFallback=!hotspotsReady&&areaReady;
+ const accidentSource=areaFallback?'area_fallback':heavy&&!truckPrimary&&hotspotsReady?'general_fallback':heavy?'truck':'general';
  const links=matchRiskLinks(r.path,dist,external?.rows,archive?.rows);
  // Experimental, capped local history adjustment. These are not live disruptions.
  const historical=new Map();
@@ -82,8 +90,8 @@ export function segmentRouteScore(r,vehicleClass='heavy',road=null,external=null
  while(ti<traffic.length&&traffic[ti].end<=mid)ti++;
  const t=traffic[ti],tr=pair(t&&t.start<=mid?({free:0,slow:.45,heavy:1})[t.state]:null);
  const seconds=t&&finite(t.durationS)&&t.durationS>=0?t.durationS*length/t.distanceM:finite(duration)&&duration>=0?duration*length/dist:0;
- const primary=local(matches,km,.2,completeHistory(history),true);
- const confirmedTruckRisk=fallback?local(truckMatches,km,.2,true,true)[0]:0;
+ const primary=local(matches,km,.2,hotspotsReady||areaFallback,true);
+ const confirmedTruckRisk=truckMatches.length?local(truckMatches,km,.2,true,true)[0]:0;
  const zone=exposure.get(segments.length);
  const a=primary.map(v=>Math.max(v,confirmedTruckRisk,zone?.risk??0));
  const parts=groups.map((items,i)=>local(items,km,i<2?.1:.2,i===0?road?.slope?.status==='ok':i===1?road?.curve?.status==='ok':complete(r.winter)));
@@ -114,9 +122,29 @@ export function segmentRouteScore(r,vehicleClass='heavy',road=null,external=null
    }
    observed[4].value=round(100*sum/known);
  }
+ // With incomplete district coverage only report the observed footprint.
+ // Preserve the original unknown upper bound for the composite score. A
+ // Gaussian tail from a distant hotspot is not evidence of coverage.
+ let accidentPartial=false;
+ if(!hotspotsReady && !areaFallback){
+   const bins=new Set();
+   for(const h of [...matches,...truckMatches]){
+     if(finite(h.km)&&finite(h.offM)&&h.km>=0&&h.km*1000<=dist)
+       bins.add(Math.min(segments.length-1,Math.floor(h.km*10)));
+   }
+   let known=0,risk=0;
+   for(const [i,s] of segments.entries()){
+     const meters=bins.has(i)?s.length:Math.min(s.length,s.zone?.meters??0);
+     if(meters<=0)continue;
+     known+=meters;
+     risk+=Math.max(s.factors[0][0]*meters,(s.zone?.risk??0)*s.length);
+   }
+   accidentPartial=known>0;
+   observed[0]={value:known?round(100*clamp(risk/known)):null,coverage:round(100*known/dist)};
+ }
  const radar=observed.map(p=>p.value===null?null:round(100-p.value));
  const coverage=round(100*segments.reduce((a,s)=>a+(1-(s.hi-s.lo))*s.length,0)/dist);
  const hasMeasurements=segments.some(s=>s.factors.some(([low,high])=>high-low<.999999));
- return {archiveCoverage:round(100*links.reduce((a,x)=>a+x.archiveM,0)/dist),historicalSegments:historical.size,score:hasMeasurements&&coverage>0?Math.floor(100*(1-hi)):null,upperScore:Math.ceil(100*(1-lo)),coverage,profile,observedProfile:observed,safetyProfile:radar,accidentSource,status:'experimental',validated:false,version:'segment-bounds-v4',externalCoverage:round(100*links.reduce((a,x)=>a+x.coverage*(x.endM-x.startM),0)/dist),interactionVersion:'prototype-0.35-0.25-0.30',segments:segments.map(s=>({startM:s.start,endM:s.end,low:round(s.lo*100),high:round(s.hi*100),...(s.zone?{areaM:round(s.zone.meters)}:{}),...(s.records.length?{history:s.records}:{})}))};
+ return {archiveCoverage:round(100*links.reduce((a,x)=>a+x.archiveM,0)/dist),historicalSegments:historical.size,score:hasMeasurements&&coverage>0?Math.floor(100*(1-hi)):null,upperScore:Math.ceil(100*(1-lo)),coverage,profile,observedProfile:observed,safetyProfile:radar,accidentSource:accidentPartial?'partial_evidence':accidentSource,status:'experimental',validated:false,version:'segment-bounds-v5',externalCoverage:round(100*links.reduce((a,x)=>a+x.coverage*(x.endM-x.startM),0)/dist),interactionVersion:'prototype-0.35-0.25-0.30',segments:segments.map(s=>({startM:s.start,endM:s.end,low:round(s.lo*100),high:round(s.hi*100),...(s.zone?{areaM:round(s.zone.meters)}:{}),...(s.records.length?{history:s.records}:{})}))};
 }
 

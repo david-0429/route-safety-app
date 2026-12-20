@@ -435,7 +435,8 @@ function renderAnalysis(){
    });
    chart.append(svg);
    const spans=axes.map((label,i)=>{
-     const vals=shown.map(x=>x.v?.[i]).filter(Number.isFinite);
+     const comparable=i!==0||!shown.some(x=>x.accidentSource==="partial_evidence");
+     const vals=comparable?shown.map(x=>x.v?.[i]).filter(Number.isFinite):[];
      return {label,diff:vals.length>=2?Math.max(...vals)-Math.min(...vals):0};
    }).sort((a,b)=>b.diff-a.diff);
    if(spans[0].diff>=0.1){
@@ -449,6 +450,19 @@ function renderAnalysis(){
    chart.append(note);
    if(shown.some(x=>data.routes[examples.indexOf(x)]?.accidentAreas?.count>0))
      chart.append(node("div","visual-note","사고위험지역 통과 구간 반영 · 분홍색 띠"));
+   const areaBased=shown.filter(x=>x.accidentSource==="area_fallback");
+   if(areaBased.length){
+     const names=areaBased.length===shown.length?"":areaBased.map(x=>x.name).join("·")+" 경로 ";
+     chart.append(node("div","visual-note",names+"사고 안전성 · 사고위험지역 통과 거리와 사고 이력으로 보완"));
+   }
+   for(const x of shown.filter(x=>x.accidentSource==="partial_evidence")){
+     const pct=x.coverage[0];
+     chart.append(node("div","visual-note",x.name+" 경로 사고 안전성 · 확인 구간 "+(pct<0.1?"0.1% 미만":pct+"%")+" 기준"));
+   }
+   if(data.analysisStatus!=="loading"&&!data.mock){
+     const missing=shown.filter(x=>!Number.isFinite(x.v?.[0]));
+     if(missing.length)chart.append(node("div","visual-note",missing.map(x=>x.name).join("·")+" 경로 · 사고 이력과 위험지역 자료 부족"));
+   }
    const fallback=shown.filter(x=>x.accidentSource==="general_fallback");
    if(fallback.length){
      const label=fallback.length===shown.length?"사고 안전성":fallback.map(x=>x.name).join("·")+" 경로 사고 안전성";
